@@ -24,6 +24,26 @@ DIM = core.DIM
 
 CONSOLE = ui.CONSOLE
 
+PICSORT_BANNER_RAW = """\
+\x1b[0;37m█▀▀▀▀▀▄  █▀▀▀▀▀█  ▄▀▀▀▀▀█         ▄▀▀▀▀▀█  ▄▀▀▀▀▄  █▀▀▀▀▀▄  █▀▀▀▀▀▀▀█\x1b[0m
+\x1b[0;37m▓ █▀▀▄ █ ▀▀█ █▀▀ ▓ ▄▀▀█ █         ▓ █▀▀▀▀ ▓ ▄▀▀▄ █ ▓ █▀▀▄ █ ▀▀▀█ █▀▀▀\x1b[0m
+\x1b[0;94m▒\x1b[0;37m \x1b[0;94m█▄▄▀\x1b[0;37m \x1b[0;94m█\x1b[0;37m   \x1b[0;94m▓\x1b[0;37m \x1b[0;94m▒\x1b[0;37m   \x1b[0;94m▒\x1b[0;37m \x1b[0;94m█\x1b[0;37m  \x1b[0;94m█\x1b[0;37m \x1b[0;94m█\x1b[0;37m         \x1b[0;94m▒\x1b[0;37m \x1b[0;94m▀▄\x1b[0;37m    \x1b[0;94m▒\x1b[0;37m \x1b[0;94m█\x1b[0;37m  \x1b[0;94m▓\x1b[0;37m \x1b[0;94m█\x1b[0;37m \x1b[0;94m▒\x1b[0;37m \x1b[0;94m█▄▄▀\x1b[0;37m \x1b[0;94m█\x1b[0;37m    \x1b[0;94m▓\x1b[0;37m \x1b[0;94m█\x1b[0;37m   \x1b[0m
+\x1b[0;94m░\x1b[0;37m \x1b[0;94m▄▄▄▄▀\x1b[0;37m    \x1b[0;94m▒\x1b[0;37m \x1b[0;94m░\x1b[0;37m   \x1b[0;94m░\x1b[0;37m \x1b[0;94m█\x1b[0;37m  \x1b[0;94m▀▀▀\x1b[0;37m \x1b[0;94m▒▀▀▀▀▀▓\x1b[0;37m  \x1b[0;94m▀▄\x1b[0;37m \x1b[0;94m▀▄\x1b[0;37m  \x1b[0;94m░\x1b[0;37m \x1b[0;94m█\x1b[0;37m  \x1b[0;94m░\x1b[0;37m \x1b[0;94m█\x1b[0;37m \x1b[0;94m░\x1b[0;37m \x1b[0;94m▄▄▄\x1b[0;37m \x1b[0;94m▀▄\x1b[0;37m    \x1b[0;94m▒\x1b[0;37m \x1b[0;94m█\x1b[0;37m   \x1b[0m
+\x1b[0;94m▒\x1b[0;37m \x1b[0;94m█\x1b[0;37m        \x1b[0;94m░\x1b[0;37m \x1b[0;94m▒\x1b[0;37m   \x1b[0;94m▒\x1b[0;37m \x1b[0;94m█\x1b[0;37m \x1b[0;34m─\x1b[0;94m█▀█\x1b[0;37m \x1b[0;34m▀▀▀▀▀▀▀\x1b[0;37m    \x1b[0;94m▀▄\x1b[0;37m \x1b[0;94m▓\x1b[0;37m \x1b[0;94m▒\x1b[0;37m \x1b[0;94m█\x1b[0;37m  \x1b[0;94m▒\x1b[0;37m \x1b[0;94m█\x1b[0;37m \x1b[0;94m▒\x1b[0;37m \x1b[0;94m█\x1b[0;37m  \x1b[0;94m█\x1b[0;37m \x1b[0;94m▓\x1b[0;37m    \x1b[0;94m░\x1b[0;37m \x1b[0;94m█\x1b[0;37m   \x1b[0m
+\x1b[0;34m▓\x1b[0;37m \x1b[0;34m█\x1b[0;37m        \x1b[0;34m▒\x1b[0;37m \x1b[0;34m▓\x1b[0;37m   \x1b[0;34m▓\x1b[0;37m \x1b[0;34m█\x1b[0;37m \x1b[0;34m─█\x1b[0;37m \x1b[0;34m█\x1b[0;37m             \x1b[0;34m█\x1b[0;37m \x1b[0;34m▒\x1b[0;37m \x1b[0;34m▓\x1b[0;37m \x1b[0;34m█\x1b[0;37m  \x1b[0;34m▓\x1b[0;37m \x1b[0;34m█\x1b[0;37m \x1b[0;34m▓\x1b[0;37m \x1b[0;34m█\x1b[0;37m  \x1b[0;34m█\x1b[0;37m \x1b[0;34m▒\x1b[0;37m    \x1b[0;34m▒\x1b[0;37m \x1b[0;34m█\x1b[0;37m   \x1b[0m
+\x1b[0;34m█\x1b[0;37m \x1b[0;34m█\x1b[0;37m      \x1b[0;34m█▀▀\x1b[0;37m \x1b[0;34m▀▀█\x1b[0;37m \x1b[0;34m▀▄\x1b[0;37m \x1b[0;34m▀▀▀\x1b[0;37m \x1b[0;34m█\x1b[0;37m         \x1b[0;34m█▀▀▀▀\x1b[0;37m \x1b[0;34m▓\x1b[0;37m \x1b[0;34m▀▄\x1b[0;37m \x1b[0;34m▀▀\x1b[0;37m \x1b[0;34m▄▀\x1b[0;37m \x1b[0;34m█\x1b[0;37m \x1b[0;34m█\x1b[0;37m  \x1b[0;34m█\x1b[0;37m \x1b[0;34m▓\x1b[0;37m    \x1b[0;34m▓\x1b[0;37m \x1b[0;34m█\x1b[0;37m   \x1b[0m
+\x1b[0;34m▀▀▀\x1b[0;37m      \x1b[0;34m▀▀▀▀▀▀▀\x1b[0;37m   \x1b[0;34m▀▀▀▀▀▀\x1b[0;37m         \x1b[0;34m▀▀▀▀▀▀\x1b[0;37m    \x1b[0;34m▀▀▀▀\x1b[0;37m   \x1b[0;34m▀▀▀\x1b[0;37m  \x1b[0;34m▀▀▀\x1b[0;37m    \x1b[0;34m▀▀▀\x1b[0;37m   \x1b[0m
+"""
+
+
+def _banner_supported() -> bool:
+    encoding = sys.stdout.encoding or "utf-8"
+    try:
+        "█▀▄■▐▌".encode(encoding)
+        return True
+    except (UnicodeEncodeError, LookupError):
+        return False
+
 
 def _print_version() -> None:
     print(f"picsort {__version__}")
@@ -294,7 +314,11 @@ def _copy_one(file_path: Path, day_dir: Path):
 
 def print_logo() -> None:
     CONSOLE.print()
-    CONSOLE.print(Text(ui._center_block(core.LOGO_ART), style=core.THEME["header"]))
+    if _banner_supported():
+        sys.stdout.write(PICSORT_BANNER_RAW)
+        sys.stdout.flush()
+    else:
+        CONSOLE.print(Text(ui._center_block(core.LOGO_ART), style=core.THEME["header"]))
     sub = Text()
     padding = " " * max(0, (CONSOLE.width - len(core.TAGLINE)) // 2)
     sub.append(padding + core.TAGLINE, style=f"bold {core.THEME['header']}")

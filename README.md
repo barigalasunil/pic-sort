@@ -147,7 +147,21 @@ Some files (esp. screen recordings, edited exports, or files stripped of metadat
 
 ## 📸 Screenshot / Demo
 
-*(Add a screenshot or animated GIF of the terminal output here.)*
+![PicSort banner](docs/banner.png)
+
+<details>
+
+<summary>Plain-text version of the startup banner</summary>
+
+```
+  ____ ___ ____     ____   ___  ____ _____
+ |  _ \_ _/ ___|   / ___| / _ \|  _ \_   _|
+ | |_) | | |   ____\___ \| | | | |_) || |
+ |  __/| | |__|_____|__) | |_| |  _ < | |
+ |_|  |___\____|   |____/ \___/|_| \_\|_|
+```
+
+</details>
 
 **A note on the font:** the Python app cannot control the terminal's font — that's
 set by your terminal emulator (Windows Terminal, macOS Terminal, iTerm2, etc.), not
