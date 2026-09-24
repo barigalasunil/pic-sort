@@ -18,3 +18,8 @@ build/
 
 # Local worktrees
 .worktrees/
+
+# Runtime tools (ExifTool downloaded on first run)
+tools/
+# PyInstaller build spec
+PicSort.spec

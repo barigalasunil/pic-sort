@@ -147,7 +147,9 @@ Some files (esp. screen recordings, edited exports, or files stripped of metadat
 
 ## 📸 Screenshot / Demo
 
-![PicSort banner](docs/banner.png)
+![PicSort sorting your photo & video library by date](assets/demo-image.png)
+
+![PicSort startup banner](docs/banner.png)
 
 <details>
 
