@@ -15,6 +15,7 @@ Nothing is uploaded, no model is downloaded, and the same file always lands in
 the same folder. `classify` is a pure function so every rule is unit-tested.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -48,8 +49,105 @@ _EDITORS = re.compile(
 PANORAMA_RATIO = 3.0     # width:height (or height:width) at or beyond this
 
 
+# ---------------------------------------------------------------------------
+# Your own rules: %LOCALAPPDATA%\\picsort\\categories.json
+#
+#   {"rules": [
+#     {"category": "Telegram",  "name_regex": "^photo_\\d+"},
+#     {"category": "Instagram", "software_regex": "Instagram", "color": "#E1306C"},
+#     {"category": "Drone",     "make_regex": "DJI"}
+#   ]}
+#
+# Every condition given must match (AND). Custom rules run before the built-in
+# ones, top to bottom. Allowed conditions: name_regex, software_regex,
+# make_regex, model_regex, ext (list such as [".jpg"]).
+# ---------------------------------------------------------------------------
+
+_USER_RULES: list = []
+_USER_LOADED = False
+USER_RULE_WARNINGS: list = []
+_FIELD_REGEX = {"name_regex": None, "software_regex": "Software",
+                "make_regex": "Make", "model_regex": "Model"}
+
+
+def user_rules_path() -> Path:
+    import os
+    override = os.environ.get("PICSORT_CATEGORIES")
+    return Path(override) if override else core.data_dir() / "categories.json"
+
+
+def set_user_rules(rules: list) -> None:
+    """Install already-parsed rules (used by tests and by load_user_rules)."""
+    global _USER_RULES, _USER_LOADED
+    _USER_RULES = list(rules)
+    _USER_LOADED = True
+
+
+def load_user_rules(path: Path | None = None) -> list:
+    """Load custom rules; bad entries are skipped and described in USER_RULE_WARNINGS."""
+    USER_RULE_WARNINGS.clear()
+    path = Path(path) if path else user_rules_path()
+    rules: list = []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        set_user_rules([])
+        return []
+    except (OSError, ValueError) as exc:
+        USER_RULE_WARNINGS.append(f"{path.name}: could not read ({exc})")
+        set_user_rules([])
+        return []
+    for i, entry in enumerate(raw.get("rules", []) if isinstance(raw, dict) else [], 1):
+        try:
+            name = str(entry["category"]).strip()
+            if not name or any(c in name for c in '\\/:*?"<>|'):
+                raise ValueError("category must be a valid folder name")
+            rule = {"category": name, "color": str(entry.get("color") or "#E5C07B"), "tests": []}
+            for key in _FIELD_REGEX:
+                if entry.get(key):
+                    rule["tests"].append((key, re.compile(str(entry[key]), re.I)))
+            if entry.get("ext"):
+                rule["tests"].append(("ext", {str(e).lower() if str(e).startswith(".") else "." + str(e).lower()
+                                               for e in entry["ext"]}))
+            if not rule["tests"]:
+                raise ValueError("needs at least one condition")
+            rules.append(rule)
+        except (KeyError, TypeError, ValueError, re.error) as exc:
+            USER_RULE_WARNINGS.append(f"rule {i}: {exc}")
+    set_user_rules(rules)
+    return rules
+
+
+def _user_rules() -> list:
+    if not _USER_LOADED:
+        load_user_rules()
+    return _USER_RULES
+
+
+def _match_user_rule(path: Path, meta: dict):
+    for rule in _user_rules():
+        ok = True
+        for key, test in rule["tests"]:
+            if key == "ext":
+                ok = path.suffix.lower() in test
+            elif key == "name_regex":
+                ok = bool(test.search(path.name))
+            else:
+                ok = bool(test.search(_text(meta, _FIELD_REGEX[key])))
+            if not ok:
+                break
+        if ok:
+            return rule["category"]
+    return None
+
+
 def color_for(category: str) -> str:
-    return CATEGORIES.get(category, ("#8B93A1", ""))[0]
+    if category in CATEGORIES:
+        return CATEGORIES[category][0]
+    for rule in _user_rules():
+        if rule["category"] == category:
+            return rule["color"]
+    return "#8B93A1"
 
 
 def _text(meta: dict, key: str) -> str:
@@ -75,6 +173,10 @@ def classify_media(path, meta: dict | None = None) -> str:
     meta = meta or {}
     path = Path(path)
     name, ext = path.name, path.suffix.lower()
+
+    custom = _match_user_rule(path, meta)
+    if custom:
+        return custom
 
     if _WHATSAPP.match(name):
         return "WhatsApp"
@@ -114,4 +216,7 @@ def categories_for_mode(mode: str) -> dict:
     if mode == "documents":
         return {info["label"]: info["color"]
                 for info in core.MODE_CONFIGS["documents"]["types"].values()}
-    return {name: color for name, (color, _d) in CATEGORIES.items()}
+    out = {name: color for name, (color, _d) in CATEGORIES.items()}
+    for rule in _user_rules():
+        out.setdefault(rule["category"], rule["color"])
+    return out

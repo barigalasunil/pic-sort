@@ -71,7 +71,9 @@ Then close and reopen your terminal before running the install command above.
 
 </details>
 
-**Upgrade** with `pipx upgrade picsort-cli`, **uninstall** with `pipx uninstall picsort-cli`.
+**Updates are automatic.** Each time you start `picsort` it checks PyPI (at most once a day). If a newer version exists it installs it, restarts itself, and then continues to the menu. If the update can't be installed (offline, locked-down PC), it just carries on with your current version. Skip it with `picsort --no-update` or by setting `PICSORT_NO_UPDATE=1`.
+
+**Uninstall** with `pipx uninstall picsort-cli`. If `pipx upgrade picsort-cli` ever says *"Unable to parse package spec"*, the package was once installed from a local folder; fix it with `pipx install --force picsort-cli`.
 
 ## 🚀 Usage
 
@@ -131,6 +133,38 @@ It stays out of your way:
 - Nothing is animated when output is piped or redirected, or when you set `PICSORT_NO_ANIM=1`.
 - Terminals that can't draw box characters (legacy `cp1252` consoles) get a plain-ASCII version instead.
 
+## ⌨️ Command-line options
+
+Everything the guided flow asks can be given up front. Anything you leave out is asked for, unless you pass `--yes`.
+
+```powershell
+picsort --mode media --layout category -s "D:\Phone" -s "E:\SD Card" -d "E:\Photos" --dry-run
+picsort --mode media --layout category -s "D:\Phone, E:\SD Card" -d "E:\Photos" --yes
+picsort --undo "E:\Photos\_PicSort\sorted-20261222-181504.csv"
+```
+
+| Option | What it does |
+|---|---|
+| `--mode media\|documents` | What to sort. |
+| `--layout date\|category` | `Year/Month/Day`, or `Category/Year/Month/Day`. |
+| `-s, --source PATH` | Source folder. Repeat it, or separate with commas. |
+| `-d, --dest PATH` | Destination folder. |
+| `-n, --dry-run` | Preview only: shows where everything would go and saves the report, but copies nothing and creates no folders. Dry-run reports are saved in `%LOCALAPPDATA%\picsort\dry-runs`. |
+| `-y, --yes` | Never ask questions (for scripts and Task Scheduler). Defaults to `media` and `date`. Exits with code 2 if a source or destination is missing. |
+| `--undo SORTED_CSV` | Delete exactly the files that run copied, then any folders it left empty. Files you changed since (different size) are left alone, and your originals are never touched. |
+| `--no-update` | Skip the automatic update check. |
+| `-V, --version` | Print the version. |
+
+`python -m picsort` works too, which helps on PCs that block `picsort.exe`.
+
+**Re-runs and interrupted runs are fast.** A file already in its folder with the same name, size and modified time is skipped without being read again, so pressing Ctrl+C and running the same command later simply continues.
+
+**Sidecar files** (`IMG_1234.xmp`, `IMG_1234.aae`) are copied next to their photo, so edits stay paired with it.
+
+**ExifTool is launched once per batch of files**, not once per file, which makes big libraries much faster.
+
+**Small windows are supported.** Below roughly 100 columns or 30 rows the live dashboard switches to a compact single panel.
+
 ## 🏷️ Categories (no AI)
 
 Choose **Category, then date** and each photo or video is filed by the **first rule that matches**, checked top to bottom:
@@ -160,7 +194,22 @@ Choose **Category, then date** and each photo or video is filed by the **first r
 
 In **Documents** mode the category layout simply groups by type (PDF, Word, Excel, PowerPoint).
 
-The rules live in one small file, [`src/picsort/categories.py`](src/picsort/categories.py), if you want to tune them.
+### Add your own rules
+
+Create `%LOCALAPPDATA%\picsort\categories.json`. Your rules run **before** the built-in ones, top to bottom, and every condition in a rule must match:
+
+```json
+{
+  "rules": [
+    { "category": "Telegram",  "name_regex": "^photo_\\d+" },
+    { "category": "Instagram", "software_regex": "Instagram", "color": "#E1306C" },
+    { "category": "Drone",     "make_regex": "DJI" },
+    { "category": "Scans",     "name_regex": "^scan", "ext": [".jpg", ".png"] }
+  ]
+}
+```
+
+Conditions: `name_regex`, `software_regex`, `make_regex`, `model_regex`, `ext`. Invalid rules are skipped with a warning at startup. The built-in rules live in [`src/picsort/categories.py`](src/picsort/categories.py).
 
 ## 🧾 Reports
 
@@ -190,17 +239,14 @@ Duplicates are **not copied** anywhere; the CSV is the record, and your original
 
 ## 🗺️ Roadmap
 
-PicSort is Windows-first today. These are the improvements planned next, roughly in priority order:
+PicSort is Windows-only for now. Done recently: batch ExifTool reading, `--dry-run`, command-line options, `--undo`, resumable runs, custom category rules, sidecar files and a compact layout. Next:
 
-- [ ] **macOS & Linux support**: use a system `exiftool` from `PATH`, platform-correct data folders, and a CI matrix on all three OSes.
-- [ ] **Faster date reading**: batch files through a single ExifTool process instead of one process per file (a large speed-up on big libraries).
-- [ ] **`--dry-run` / preview**: show what would be copied, and where, before touching anything.
-- [ ] **Non-interactive flags**: `picsort --mode media --source … --dest … --yes` for scripts and scheduled tasks.
+- [ ] **Trips & places**: group photos by GPS location or bursts from the same trip. Needs an offline place-name database, so it is not built yet.
+- [ ] **Near-duplicate detection** (same shot, different size) without AI, plus an optional `_Review` folder.
+- [ ] **Live Photo pairing**: keep the `.mov` with its `.heic` (today the video is sorted on its own).
 - [ ] **More layouts**: `Year/Month`, or custom patterns such as `{year}-{month}`.
 - [ ] **Both modes in one run**, color-coded by type.
-- [ ] **Trips & places**: group photos by GPS location or bursts from the same trip, with an offline reverse-geocode lookup.
-- [ ] **Smarter duplicates**: a `_Review` folder option and near-duplicate detection (same shot, different size) without AI.
-- [ ] **Custom category rules** from a small config file.
+- [ ] **A standalone `picsort.exe`** for people without Python.
 
 Ideas and PRs are welcome. Open an issue to discuss.
 

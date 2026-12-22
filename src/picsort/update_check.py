@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
-"""PicSort - silent PyPI update check with 24h cache. Never blocks startup."""
+"""PicSort - PyPI update check (24h cache) and self-update on launch.
+
+Never blocks startup for long and never crashes it: every failure just means
+"carry on with the version you have".
+"""
+
+from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -75,17 +84,22 @@ def _fetch_latest(fetch=None) -> str | None:
 def check_for_update(print_if_newer=True, fetch=None) -> str | None:
     """Return the newer remote version string if an update is available.
 
-    Caches a successful check for 24h. Fails silently (returns None) on any
-    error, network issue, parse error, or when already up to date.
+    A successful check is cached for 24h (including "already up to date", so
+    current users don't hit PyPI on every launch). Fails silently (returns
+    None) on any error.
     """
     path = _cache_path()
     cache = _read_cache(path)
+    latest = None
     if cache and _cache_fresh(cache):
-        return None
-    try:
-        latest = _fetch_latest(fetch=fetch)
-    except Exception:
-        return None
+        latest = cache.get("latest")
+    else:
+        try:
+            latest = _fetch_latest(fetch=fetch)
+        except Exception:
+            return None
+        if latest:
+            _write_cache(path, {"latest": latest}, time.time())
     if not latest or not _compare_versions(latest, __version__):
         return None
     if print_if_newer:
@@ -94,5 +108,39 @@ def check_for_update(print_if_newer=True, fetch=None) -> str | None:
             f"Update available: v{latest} (you have v{__version__}) \u2014 run: pipx upgrade picsort-cli",
             "yellow",
         )
-    _write_cache(path, {"latest": latest}, time.time())
     return latest
+
+
+def apply_update(latest: str) -> bool:
+    """pip-install picsort-cli==latest into the environment PicSort runs from.
+
+    Uses this interpreter's own pip, so it works for pipx installs (pipx venvs
+    ship pip) without depending on pipx's metadata. Returns True on success.
+    """
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+             "--quiet", f"picsort-cli=={latest}"],
+            capture_output=True, text=True, timeout=180,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def relaunch(argv) -> int:
+    """Run the freshly installed PicSort with the same arguments; return its exit code."""
+    env = dict(os.environ, PICSORT_UPDATED="1")
+    cmd = [sys.executable, "-c", "from picsort.cli import main; main()"] + list(argv)
+    try:
+        return subprocess.call(cmd, env=env)
+    except OSError:
+        return 1
+
+
+def update_disabled(argv) -> bool:
+    return (
+        "--no-update" in argv
+        or bool(os.environ.get("PICSORT_NO_UPDATE"))
+        or bool(os.environ.get("PICSORT_UPDATED"))  # we were just relaunched: no loops
+    )

@@ -94,3 +94,14 @@ def test_banner_support_detection(monkeypatch):
     fake2 = _FakeOut("utf-8")
     monkeypatch.setattr("picsort.cli.sys.stdout", fake2)
     assert cli._banner_supported() is True
+
+
+def test_banner_is_centered():
+    import re
+    out = cli._centered_banner(120)
+    first = out.split("\n")[0]
+    visible = re.sub(r"\x1b\[[0-9;]*m", "", first)
+    lead = len(visible) - len(visible.lstrip(" "))
+    art_w = max(len(re.sub(r"\x1b\[[0-9;]*m", "", l)) for l in cli.PICSORT_BANNER_RAW.split("\n"))
+    assert lead == (120 - art_w) // 2 and lead > 0
+    assert cli._centered_banner(10).split("\n")[0].startswith("\x1b")  # no negative pad

@@ -294,27 +294,7 @@ META_TAGS = ["Make", "Model", "LensModel", "Lens", "Software", "UserComment",
              "ImageWidth", "ImageHeight"]
 
 
-def read_file_info(file_path: Path, date_tags):
-    """One ExifTool call returning (capture_date | None, metadata dict).
-
-    The metadata dict holds the `META_TAGS` that exist in the file and is what
-    `categories.classify` works from.
-    """
-    exe = tools_exiftool()
-    tags = list(date_tags) + META_TAGS
-    try:
-        proc = subprocess.run(
-            [str(exe), "-json", "-q", "-q"] + ["-" + t for t in tags] + [str(file_path)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-        )
-        data = json.loads(proc.stdout)[0] if proc.stdout.strip() else {}
-    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
-        return None, {}
-
+def _info_from_record(data: dict, date_tags):
     dt = None
     for tag in date_tags:
         val = data.get(tag)
@@ -324,6 +304,70 @@ def read_file_info(file_path: Path, date_tags):
                 break
     meta = {t: data[t] for t in META_TAGS if t in data}
     return dt, meta
+
+
+def _run_exiftool_json(paths, date_tags):
+    """Run ExifTool once over `paths`; return the list of JSON records ([] on failure)."""
+    exe = tools_exiftool()
+    tags = list(date_tags) + META_TAGS
+    try:
+        proc = subprocess.run(
+            [str(exe), "-json", "-q", "-q"] + ["-" + t for t in tags] + [str(p) for p in paths],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60 + 2 * len(paths),
+        )
+        data = json.loads(proc.stdout) if proc.stdout.strip() else []
+        return data if isinstance(data, list) else []
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return []
+
+
+def read_file_info(file_path: Path, date_tags):
+    """One ExifTool call returning (capture_date | None, metadata dict).
+
+    The metadata dict holds the `META_TAGS` that exist in the file and is what
+    `categories.classify` works from.
+    """
+    records = _run_exiftool_json([file_path], date_tags)
+    if not records:
+        return None, {}
+    return _info_from_record(records[0], date_tags)
+
+
+BATCH_FILES = 100
+BATCH_CHARS = 6000   # stay far below the Windows command-line limit
+
+
+def _norm(p) -> str:
+    return os.path.normcase(os.path.normpath(str(p)))
+
+
+def read_file_infos(paths, date_tags) -> dict:
+    """Read many files with few ExifTool launches.
+
+    Returns {path: (dt | None, meta)} for every path given. Files ExifTool
+    returns nothing for (or any failed batch) fall back to one call per file,
+    so the result is always complete.
+    """
+    paths = list(paths)
+    out: dict = {}
+    i = 0
+    while i < len(paths):
+        batch, chars = [], 0
+        while i < len(paths) and len(batch) < BATCH_FILES and (not batch or chars + len(str(paths[i])) < BATCH_CHARS):
+            batch.append(paths[i]); chars += len(str(paths[i])) + 1; i += 1
+        by_name = {}
+        for rec in _run_exiftool_json(batch, date_tags):
+            src = rec.get("SourceFile")
+            if src:
+                by_name[_norm(src)] = rec
+        for pth in batch:
+            rec = by_name.get(_norm(pth))
+            out[pth] = _info_from_record(rec, date_tags) if rec is not None else read_file_info(pth, date_tags)
+    return out
 
 
 def _parse_exif_datetime(value: str) -> datetime.datetime | None:
@@ -377,20 +421,22 @@ def destination_for(dest_root: Path, dt: datetime.datetime,
     return base / str(dt.year) / month_name / f"{dt.day:02d}"
 
 
-def place_file(dest_day_dir: Path, filename: str, src_identity):
+def place_file(dest_day_dir: Path, filename: str, src_identity, create: bool = True):
     """Pick where a file should be copied.
 
     Returns (target, kept):
       * (path, None)      - a free name was found; copy to `path`
       * (None, existing)  - an identical file is already at `existing`; skip
     """
-    dest_day_dir.mkdir(parents=True, exist_ok=True)
+    if create:
+        dest_day_dir.mkdir(parents=True, exist_ok=True)
     for candidate in _candidate_names(dest_day_dir, filename):
         verdict = _probe(dest_day_dir, candidate, src_identity)
         if verdict == "same":
             return None, candidate
         if verdict == "free":
-            cache_put(dest_day_dir, candidate, src_identity)
+            if create:
+                cache_put(dest_day_dir, candidate, src_identity)
             return candidate, None
     return None, None
 
@@ -469,15 +515,19 @@ class RunReport:
     Files are created lazily (no duplicates.csv unless there are duplicates).
     """
 
-    SORTED_COLS = ["source", "destination", "date", "date_source", "category", "status", "note"]
+    SORTED_COLS = ["source", "destination", "date", "date_source", "category", "status", "size", "note"]
     DUP_COLS = ["duplicate_source", "kept_copy"]
 
-    def __init__(self, dest_root: Path):
+    def __init__(self, dest_root: Path, out_dir: Path | None = None):
         self.dest_root = Path(dest_root)
-        self.dir = self.dest_root / REPORT_DIR_NAME
+        self.dir = Path(out_dir) if out_dir else self.dest_root / REPORT_DIR_NAME
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
         self.sorted_path = self.dir / f"sorted-{stamp}.csv"
-        self.dup_path = self.dir / f"duplicates-{stamp}.csv"
+        n = 1
+        while self.sorted_path.exists():   # two runs in the same second must not overwrite
+            n += 1
+            self.sorted_path = self.dir / f"sorted-{stamp}-{n}.csv"
+        self.dup_path = self.dir / f"duplicates-{stamp}{'' if n == 1 else f'-{n}'}.csv"
         self._files: dict = {}
         self._writers: dict = {}
         self._created: list = []
@@ -500,12 +550,12 @@ class RunReport:
             return str(p)
 
     def add(self, source, destination, dt, date_source, category, status,
-            kept=None, note=""):
+            kept=None, note="", size=""):
         try:
             self._writer(self.sorted_path, self.SORTED_COLS).writerow([
                 str(source), self._rel(destination) if destination else "",
                 dt.strftime("%Y-%m-%d %H:%M:%S") if dt else "",
-                date_source, category or "", status, note,
+                date_source, category or "", status, size, note,
             ])
             if status == "duplicate" and kept is not None:
                 self._writer(self.dup_path, self.DUP_COLS).writerow([str(source), self._rel(kept)])
@@ -524,6 +574,61 @@ class RunReport:
                 pass
         self._files.clear()
         self._writers.clear()
+
+
+# ---------------------------------------------------------------------------
+# Undo: remove exactly what a run created
+# ---------------------------------------------------------------------------
+
+def undo_plan(report_csv: Path):
+    """Read a sorted-*.csv. Returns (dest_root, [(path, expected_size)]).
+
+    Only rows PicSort actually copied (`copied`, `sidecar`) are listed.
+    """
+    report_csv = Path(report_csv)
+    dest_root = report_csv.parent.parent
+    items = []
+    with open(report_csv, "r", newline="", encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            if row.get("status") in ("copied", "sidecar") and row.get("destination"):
+                size = row.get("size") or ""
+                items.append((dest_root / row["destination"], int(size) if size.isdigit() else None))
+    return dest_root, items
+
+
+def undo_run(report_csv: Path, dry_run: bool = False) -> dict:
+    """Delete the files a run copied, then any folders that became empty.
+
+    A file is only deleted if it still exists and still has the size PicSort
+    recorded, so anything you have edited since is left alone.
+    """
+    dest_root, items = undo_plan(report_csv)
+    result = {"removed": 0, "missing": 0, "changed": 0, "dest_root": dest_root}
+    dirs = set()
+    for path, size in items:
+        if not path.is_file():
+            result["missing"] += 1
+            continue
+        try:
+            if size is not None and path.stat().st_size != size:
+                result["changed"] += 1
+                continue
+            if not dry_run:
+                path.unlink()
+            result["removed"] += 1
+            dirs.add(path.parent)
+        except OSError:
+            result["changed"] += 1
+    if not dry_run:
+        for d in sorted(dirs, key=lambda x: len(x.parts), reverse=True):
+            cur = d
+            while cur != dest_root and dest_root in cur.parents:
+                try:
+                    cur.rmdir()
+                except OSError:
+                    break
+                cur = cur.parent
+    return result
 
 
 # ---------------------------------------------------------------------------

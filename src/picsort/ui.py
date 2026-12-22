@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """PicSort - Rich console primitives and renderables (no data logic)."""
 
+from __future__ import annotations
+
 import shutil
 import sys
 import time
@@ -90,8 +92,9 @@ def _type_lookup(ext: str):
     return None
 
 
-def _activity_list(activity_lines: list, accent: str) -> Group:
-    lines = activity_lines[-_ACTIVITY_MAX:] if len(activity_lines) > _ACTIVITY_MAX else activity_lines
+def _activity_list(activity_lines: list, accent: str, max_lines: int | None = None) -> Group:
+    limit = max_lines or _ACTIVITY_MAX
+    lines = activity_lines[-limit:] if len(activity_lines) > limit else activity_lines
     return Group(*lines) if lines else Group(Text("Scanning ...", style="dim"))
 
 
@@ -145,7 +148,7 @@ def _categories_table(cat_counts: dict, categories: dict) -> Table:
 
 
 def _stats_table(cfg, counts: dict, total_files: int, processed: int,
-                 elapsed: float, drive_src, drive_dest) -> Table:
+                 elapsed: float, drive_src, drive_dest, drives: bool = True) -> Table:
     grid = Table.grid(padding=(0, 2))
     grid.add_column(justify="left")
     grid.add_column(justify="right")
@@ -161,10 +164,10 @@ def _stats_table(cfg, counts: dict, total_files: int, processed: int,
     grid.add_row(Text("Errors", style=RED), Text(str(counts["errors"]), style=RED))
     grid.add_row(Text("Elapsed", style=DIM), Text(_fmt_elapsed(elapsed), style=DIM))
 
-    if drive_src:
+    if drives and drive_src:
         free_src = _human_bytes(drive_src[0])
         grid.add_row(Text("Source free", style="dim"), Text(free_src, style="dim"))
-    if drive_dest:
+    if drives and drive_dest:
         free_dest = _human_bytes(drive_dest[0])
         grid.add_row(Text("Dest free", style="dim"), Text(free_dest, style="dim"))
 
@@ -184,7 +187,8 @@ def _progress_renderable(processed: int, total: int, style: str) -> Progress:
 
 
 def _right_panel(cfg, counts, type_counts, activity_lines, total, processed,
-                 start, drive_src, drive_dest, cat_counts=None, layout="date") -> Panel:
+                 start, drive_src, drive_dest, cat_counts=None, layout="date",
+                 compact=False, dry_run=False) -> Panel:
     elapsed = time.time() - start
     if layout == "category":
         from picsort import categories as _cats
@@ -193,15 +197,16 @@ def _right_panel(cfg, counts, type_counts, activity_lines, total, processed,
     else:
         middle = [Text("Per type:", style="bold"), _per_type_table(type_counts, cfg)]
     body = Group(
-        _stats_table(cfg, counts, total, processed, elapsed, drive_src, drive_dest),
+        _stats_table(cfg, counts, total, processed, elapsed, drive_src, drive_dest,
+                     drives=not compact),
         *middle,
-        Text(),
-        _activity_list(activity_lines, cfg["accent"]),
+        *([] if compact else [Text()]),
+        _activity_list(activity_lines, cfg["accent"], 3 if compact else None),
         _progress_renderable(processed, total, cfg["accent"]),
     )
     return Panel(
         body,
-        title=f"[{cfg['accent']}] Session - {cfg['label']}",
+        title=f"[{cfg['accent']}] {'DRY RUN - nothing is copied - ' if dry_run else ''}Session - {cfg['label']}",
         border_style=cfg["accent"],
         box=box.ROUNDED,
         expand=True,
@@ -281,7 +286,7 @@ def _legend_text(cfg, layout="date") -> Text:
 
 
 def _summary_panel(cfg, panel: dict, type_counts: dict, elapsed,
-                   layout="date", reports=None) -> Panel:
+                   layout="date", reports=None, dry_run=False) -> Panel:
     table = Table(show_header=False, box=box.SIMPLE, padding=(0, 2), expand=True)
     table.add_column("key")
     table.add_column("value", justify="right")
@@ -290,7 +295,7 @@ def _summary_panel(cfg, panel: dict, type_counts: dict, elapsed,
         ("Mode", f"{cfg['label']}"),
         ("Source folders scanned", str(panel["sources"])),
         ("Files scanned", str(panel["scanned"])),
-        ("Files copied", str(panel["copied"])),
+        ("Would copy" if dry_run else "Files copied", str(panel["copied"])),
         ("Skipped (duplicates)", str(panel["duplicates"])),
         ("Fallback date used", str(panel["fallback"])),
         ("Errors", str(panel["errors"])),
@@ -306,14 +311,15 @@ def _summary_panel(cfg, panel: dict, type_counts: dict, elapsed,
             Text(str(value), style=color),
         )
 
-    return Panel(table, title=f"[{GREEN}] Summary - {cfg['label']}",
+    return Panel(table, title=f"[{GREEN}] {'DRY RUN ' if dry_run else ''}Summary - {cfg['label']}",
                  border_style=GREEN, box=box.ROUNDED, expand=True)
 
 
 def print_summary(panel, cfg, type_counts, elapsed, layout="date",
-                  cat_counts=None, reports=None) -> None:
+                  cat_counts=None, reports=None, dry_run=False) -> None:
     CONSOLE.print()
-    CONSOLE.print(_summary_panel(cfg, panel, type_counts, elapsed, layout=layout, reports=reports))
+    CONSOLE.print(_summary_panel(cfg, panel, type_counts, elapsed, layout=layout,
+                                 reports=reports, dry_run=dry_run))
 
     line = Text()
     if layout == "category" and cat_counts:
@@ -373,7 +379,7 @@ def _menu_panel(title: str, options: list, width=None) -> Panel:
 
 
 def _plan_panel(cfg, layout: str, sources, dest, kind_counts: dict, total: int,
-                width=None) -> Panel:
+                width=None, dry_run=False) -> Panel:
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style=DIM)
     grid.add_column()
@@ -390,8 +396,11 @@ def _plan_panel(cfg, layout: str, sources, dest, kind_counts: dict, total: int,
         info = cfg["types"].get(kind)
         if info and n:
             grid.add_row("", Text(f"{info['label']}: {n}", style=info["color"]))
-    grid.add_row("Reports", Text(f"<dest>/{core.REPORT_DIR_NAME}/sorted-*.csv, duplicates-*.csv", style=DIM))
+    grid.add_row("Reports", Text("kept with the run (sorted-*.csv, duplicates-*.csv)" if dry_run
+                                 else f"<dest>/{core.REPORT_DIR_NAME}/sorted-*.csv, duplicates-*.csv", style=DIM))
     grid.add_row("Originals", Text("never moved or changed - copy only", style=DIM))
+    if dry_run:
+        grid.add_row("DRY RUN", Text("preview only - nothing will be copied", style=YELLOW))
     return Panel(grid, title=f"[{GREEN}] PLAN", title_align="left", border_style=GREEN,
                  box=box.ROUNDED, padding=(1, 2),
                  width=width or max(40, min(88, CONSOLE.width - 4)))

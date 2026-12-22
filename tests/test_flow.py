@@ -19,7 +19,7 @@ def _run(monkeypatch, tmp_path, answers, layout_files=True):
 
     monkeypatch.setattr(core, "read_file_info", fake_info)
     monkeypatch.setattr(core, "ensure_exiftool", lambda: None)
-    monkeypatch.setattr(update_check, "check_for_update", lambda: None)
+    monkeypatch.setattr(update_check, "check_for_update", lambda *a, **k: None)
     monkeypatch.setattr(cli, "print_logo", lambda: None)
     it = iter([a.format(src=src, dest=dest) for a in answers])
     monkeypatch.setattr("builtins.input", lambda *_a: next(it, ""))
@@ -59,3 +59,153 @@ def test_build_layout_renders_both_panels():
     c.print(ui._build_layout({}, Panel("LEFT-PANEL"), Panel("RIGHT-PANEL")))
     out = c.export_text()
     assert "LEFT-PANEL" in out and "RIGHT-PANEL" in out and "picsort" in out
+
+
+def test_self_update_flow(monkeypatch):
+    calls = []
+    monkeypatch.setattr(update_check, "check_for_update", lambda *a, **k: "9.9.9")
+    monkeypatch.setattr(update_check, "apply_update", lambda v: calls.append(("apply", v)) or True)
+    monkeypatch.setattr(update_check, "relaunch", lambda argv: calls.append(("relaunch", list(argv))) or 0)
+    assert cli._self_update(["--x"]) is True
+    assert calls == [("apply", "9.9.9"), ("relaunch", ["--x"])]
+
+
+def test_self_update_failure_continues(monkeypatch):
+    monkeypatch.setattr(update_check, "check_for_update", lambda *a, **k: "9.9.9")
+    monkeypatch.setattr(update_check, "apply_update", lambda v: False)
+    assert cli._self_update([]) is False
+
+
+def test_self_update_nothing_to_do(monkeypatch):
+    monkeypatch.setattr(update_check, "check_for_update", lambda *a, **k: None)
+    assert cli._self_update([]) is False
+
+
+# ---------------------------------------------------------------------------
+# flags, dry-run, undo, sidecars, resume, batching
+# ---------------------------------------------------------------------------
+
+import pytest
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "Screenshot_1.png").write_bytes(b"shot")
+    (src / "photo.jpg").write_bytes(b"cam")
+    (src / "photo.xmp").write_bytes(b"<xmp/>")
+    monkeypatch.setattr(core, "read_file_info",
+                        lambda p, tags: (datetime.datetime(2024, 1, 2, 3, 4, 5),
+                                         {"Make": "Apple"} if p.name.startswith("photo") else {}))
+    monkeypatch.setattr(core, "read_file_infos", lambda paths, tags: {p: core.read_file_info(p, tags) for p in paths})
+    monkeypatch.setattr(core, "ensure_exiftool", lambda: None)
+    monkeypatch.setattr(core, "data_dir", lambda: tmp_path / "appdata")
+    monkeypatch.setattr(update_check, "check_for_update", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "print_logo", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda *_a: (_ for _ in ()).throw(AssertionError("prompted")))
+    from picsort import categories
+    categories.set_user_rules([])
+    return src, tmp_path / "dest", tmp_path
+
+
+def test_flags_run_without_any_prompt(env):
+    src, dest, _ = env
+    cli.main(["--mode", "media", "--layout", "category", "-s", str(src), "-d", str(dest), "--yes"])
+    assert (dest / "Screenshots/2024/January/02/Screenshot_1.png").exists()
+    assert (dest / "Camera/2024/January/02/photo.jpg").exists()
+    assert (dest / "Camera/2024/January/02/photo.xmp").exists()   # sidecar travelled with the photo
+
+
+def test_dry_run_copies_nothing_but_reports(env):
+    src, dest, tmp = env
+    cli.main(["-s", str(src), "-d", str(dest), "--yes", "--dry-run"])
+    assert not dest.exists()
+    csvs = list((tmp / "appdata" / "dry-runs").glob("sorted-*.csv"))
+    assert len(csvs) == 1
+    text = csvs[0].read_text(encoding="utf-8-sig")
+    assert "would-copy" in text and "would-sidecar" in text and ",copied," not in text
+
+
+def test_missing_args_with_yes_exits_nonzero(env):
+    src, dest, _ = env
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--yes", "-d", str(dest)])
+    assert e.value.code == 2
+
+
+def test_undo_removes_only_what_the_run_created(env):
+    src, dest, _ = env
+    dest.mkdir()
+    (dest / "mine.txt").write_text("keep me")
+    cli.main(["-s", str(src), "-d", str(dest), "--yes"])
+    report = next((dest / "_PicSort").glob("sorted-*.csv"))
+    assert (dest / "2024/January/02/photo.jpg").exists()
+    cli.main(["--undo", str(report), "--yes"])
+    assert not (dest / "2024").exists()               # emptied folders removed
+    assert (dest / "mine.txt").exists()               # unrelated file untouched
+    assert (src / "photo.jpg").exists()               # originals untouched
+
+
+def test_undo_skips_files_changed_since(env):
+    src, dest, _ = env
+    cli.main(["-s", str(src), "-d", str(dest), "--yes"])
+    report = next((dest / "_PicSort").glob("sorted-*.csv"))
+    victim = dest / "2024/January/02/photo.jpg"
+    victim.write_bytes(b"edited by user, different size")
+    result = core.undo_run(report)
+    assert result["changed"] == 1 and victim.exists()
+
+
+def test_rerun_uses_quick_match_and_copies_nothing_new(env, monkeypatch):
+    src, dest, _ = env
+    cli.main(["-s", str(src), "-d", str(dest), "--yes"])
+    calls = []
+    real = core.file_identity
+    monkeypatch.setattr(core, "file_identity", lambda p: calls.append(p) or real(p))
+    cli.main(["-s", str(src), "-d", str(dest), "--yes"])
+    assert calls == []                                 # nothing re-hashed on the second run
+    rows = max((dest / "_PicSort").glob("sorted-*.csv"), key=lambda f: f.stat().st_mtime_ns).read_text(encoding="utf-8-sig")
+    assert rows.count("duplicate") >= 2
+
+
+def test_read_file_infos_batches_and_falls_back(monkeypatch, tmp_path):
+    import json, subprocess
+    runs = []
+
+    def fake_run(cmd, **k):
+        runs.append(cmd)
+        files = [c for c in cmd if str(c).endswith(".jpg")]
+        recs = [{"SourceFile": str(f).replace("\\", "/"), "Make": "X"} for f in files if "missing" not in str(f)]
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(recs), "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    paths = [tmp_path / f"a{i}.jpg" for i in range(250)] + [tmp_path / "missing.jpg"]
+    out = core.read_file_infos(paths, ["DateTimeOriginal"])
+    assert set(out) == set(paths)
+    assert out[paths[0]][1] == {"Make": "X"}
+    assert len(runs) < 12            # ~3 batch launches + 1 fallback, not 251
+    assert out[tmp_path / "missing.jpg"] == (None, {})
+
+
+def test_custom_rules_apply_first(tmp_path):
+    import json
+    from picsort import categories
+    f = tmp_path / "c.json"
+    f.write_text(json.dumps({"rules": [{"category": "Telegram", "name_regex": "^photo_\\d+"},
+                                       {"category": "Drone", "make_regex": "DJI"},
+                                       {"category": "Bad/Name", "name_regex": "x"}]}))
+    categories.load_user_rules(f)
+    try:
+        assert categories.classify_media(Path("photo_12.jpg"), {}) == "Telegram"
+        assert categories.classify_media(Path("a.jpg"), {"Make": "DJI"}) == "Drone"
+        assert "Drone" in categories.categories_for_mode("media")
+        assert len(categories.USER_RULE_WARNINGS) == 1
+        assert categories.classify_media(Path("Screenshot_1.png"), {}) == "Screenshots"
+    finally:
+        categories.set_user_rules([])
+
+
+def test_python_dash_m_entrypoint():
+    import importlib
+    assert hasattr(importlib.import_module("picsort.__main__"), "main")

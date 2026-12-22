@@ -19,5 +19,7 @@ jobs:
         run: pip install build
       - name: Build sdist and wheel
         run: python -m build
+      - name: Checksums
+        run: sha256sum dist/* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
