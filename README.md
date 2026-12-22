@@ -1,63 +1,61 @@
 <div align="center">
 
-# 📸 PicSort
+<a href="https://github.com/barigalasunil/pic-sort">
+  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/hero.svg" alt="PicSort — sort your photo, video and document library by date, from the terminal" width="100%">
+</a>
 
-**sort your entire photo, video & document library by date, automatically**
+<br>
 
-[![Python](https://img.shields.io/badge/Python-3.9%2B-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![PyPI](https://img.shields.io/pypi/v/picsort-cli)](https://pypi.org/project/picsort-cli/)
+[![PyPI](https://img.shields.io/pypi/v/picsort-cli?color=61AFEF&label=PyPI&logo=pypi&logoColor=white)](https://pypi.org/project/picsort-cli/)
+[![Python](https://img.shields.io/badge/python-3.9%2B-56B6C2?logo=python&logoColor=white)](https://www.python.org/)
+[![CI](https://img.shields.io/github/actions/workflow/status/barigalasunil/pic-sort/ci.yml?label=CI&color=98C379)](https://github.com/barigalasunil/pic-sort/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/platform-Windows-E5C07B?logo=windows&logoColor=white)](#-roadmap)
+[![License: MIT](https://img.shields.io/badge/license-MIT-C678DD)](https://github.com/barigalasunil/pic-sort/blob/master/LICENSE)
 
-*A global CLI tool that sorts **photos, videos and documents** from any folders into a clean `YYYY/Month/DD` structure — safe to re-run, dedupe-aware. Pick a **Media** or **Documents** mode at startup.*
+**[Install](#-install)** &nbsp;·&nbsp; **[Usage](#-usage)** &nbsp;·&nbsp; **[How it works](#-how-it-works)** &nbsp;·&nbsp; **[Roadmap](#-roadmap)** &nbsp;·&nbsp; **[Troubleshooting](#-troubleshooting)**
 
 </div>
 
 ---
 
+PicSort is a **terminal app** that copies your photos, videos and documents into a clean `Year / Month / Day` folder tree, using the **real date stored inside each file**. It never moves, renames or deletes your originals, skips files you already have, and is safe to run again and again.
+
+```text
+Destination/
+└── 2026/
+    └── December/
+        ├── 22/
+        │   ├── IMG_4912.JPG
+        │   └── VID_0231.MP4
+        └── 23/
+            └── Invoice.PDF
+```
+
 ## ✨ Features
 
-- 🖥️ **Two modes at startup** — choose **Media** (photos & videos) or **Documents** (PDF, Word, Excel, PowerPoint).
-- 📅 **Metadata-based sorting** — **Media** reads the real capture date from EXIF / MOV metadata; **Documents** reads the **creation** date per format. Both fall back to the file's modified date only when no metadata exists.
-- 🔁 **Safe to re-run** — **copy** only, never move or rename originals. Repeated runs merge into existing folders with no data loss.
-- 🧬 **Hash deduplication** — every file is hashed against what's already in the destination day-folder; content-identical files are skipped. Large files (>100 MB) use a fast size + partial-hash fingerprint.
-- 🔮 **Global CLI** — install once with `pipx`, then run `picsort` from any folder, any terminal.
-- ⚡ **Auto-fetches ExifTool on first run** — downloads ExifTool into your per-user app-data folder automatically, then skips setup on later runs.
-- 🚀 **Auto-update notice** — checks PyPI silently and shows a one-line "update available" hint when a newer release exists.
-- 🎨 **Live split-panel terminal UI** (built on `rich`) — a left panel shows the mode icon (camera / folder) while a right panel drives a live progress bar, per-file-type running totals, elapsed time, drive free space, and copied/dup/fallback/error counters, with a per-type color legend.
-- 📊 **Boxed summary panel** at the end with per-mode totals (e.g. `Photos: 120  Videos: 8`).
+| | |
+|---|---|
+| 📅 **Real dates** | Media reads the capture date from EXIF / video metadata. Documents use their **creation** date. Falls back to the file's modified time only when no metadata exists, and logs which files. |
+| 🛡️ **Copy-only** | Originals are never moved, renamed or deleted. Copies keep their timestamps. |
+| 🧬 **Dedupe-aware** | Every file is hashed against what's already in the destination day-folder. Identical content is skipped. Files over 100 MB use a fast size + partial-hash fingerprint. |
+| 🔁 **Safe to re-run** | Merges into existing folders. Point several sources at one destination, as often as you like. |
+| 🗂️ **Two modes** | **Media** (photos & videos) or **Documents** (PDF, Word, Excel, PowerPoint), chosen at startup. |
+| 🖥️ **Live terminal UI** | A split-panel dashboard built on [`rich`](https://github.com/Textualize/rich): progress, per-type counts, elapsed time, drive space, and a boxed summary at the end. |
+| 🎞️ **Animated loader** | The logo animates while PicSort scans folders or sets up ExifTool. See [below](#-the-loading-animation). |
+| ⚡ **Zero setup** | Installs globally with `pipx`, downloads ExifTool for you on first run, and tells you when an update is out. |
 
----
+## 📦 Install
 
-## 📁 How it works
-
-Every file in your source folder(s) is read for its date (capture date for **Media**, creation date for **Documents**), then **copied** into the destination, always merged into:
-
-```
-<Destination>/
-└── 2026/
-    └── August/
-        └── 26/
-            ├── IMG_20240826_143200.jpg
-            ├── IMG_20240826_143355.jpg
-            └── VID_20240826_150012.mp4
-```
-
-The structure is **always** `YYYY / MonthName / DD` — regardless of which source folder a file came from. Multiple source folders feed the same flat, date-based tree.
-
----
-
-## 🚀 Installation
-
-```
+```bash
 pipx install picsort-cli
 ```
 
-*That's it — installs globally, works from any folder.*
+*That's it. It installs globally and works from any folder.*
 
 <details>
 <summary><b>Don't have pipx yet?</b></summary>
 
-```
+```bash
 python -m pip install --user pipx
 python -m pipx ensurepath
 ```
@@ -66,113 +64,153 @@ Then close and reopen your terminal before running the install command above.
 
 </details>
 
-## 💻 Usage
+**Upgrade** with `pipx upgrade picsort-cli`, **uninstall** with `pipx uninstall picsort-cli`.
 
-```
+## 🚀 Usage
+
+```bash
 picsort
 ```
 
-*Run it from anywhere — no need to be in a specific folder.*
+1. Pick a mode: **`[1] Media`** or **`[2] Documents`**.
+2. On first run, ExifTool is downloaded automatically (internet needed once).
+3. Enter one or more **source folders** (comma-separated) and a **destination folder**.
+4. Watch every file land in `Destination/YYYY/MonthName/DD`.
 
-1. Choose a mode: **`[1] Media`** (photos & videos) or **`[2] Documents`** (PDF, Word, Excel, PowerPoint).
-2. First run downloads ExifTool automatically (needs internet once; stored in your per-user app-data folder).
-3. Enter your **source folder(s)** (comma-separated for multiple) and a **destination folder**.
-4. Watch it copy everything into `Destination/YYYY/MonthName/DD`.
-
-### Upgrade
-
-```
-pipx upgrade picsort-cli
+```text
+Enter source folder path(s) (separate multiple with commas): D:\Phone, E:\Camera SD, D:\Old Laptop\Pictures
+Enter destination folder path: D:\Library
 ```
 
-Keeps your install on the latest release.
+| Mode | File types |
+|---|---|
+| **Media** | `jpg jpeg png gif bmp tif tiff webp heic heif avif raw cr2 nef arw dng insv insp` · `mp4 mov avi mkv wmv flv m4v 3gp webm mts m2ts` |
+| **Documents** | `pdf doc docx xls xlsx ppt pptx` |
 
-### Uninstall
+## 🎞️ The loading animation
 
-```
-pipx uninstall picsort-cli
-```
+The PicSort mark is a **Year → Month → Day** tree inside a camera viewfinder. The same mark animates in your terminal whenever PicSort is busy: checking for updates, setting up ExifTool, or scanning large folders.
 
-Removes the global install completely.
+<div align="center">
+  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/loader-demo.gif" alt="PicSort's animated logo loader in a terminal" width="560">
+</div>
 
----
+It stays out of your way:
 
-## 🔄 Notes on merge & dedup behavior
+- Quick steps never flash it, because it only appears if the work takes more than about a third of a second.
+- Nothing is animated when output is piped or redirected, or when you set `PICSORT_NO_ANIM=1`.
+- Terminals that can't draw box characters (legacy `cp1252` consoles) get a plain-ASCII version instead.
 
-- **Never deletes or recreates** existing `Year/Month/Day` folders — it always **merges** into them.
-- **Repeated runs are safe**: run the same sources against the same destination a hundred times; files already copied are skipped via hashing, so nothing is duplicated.
-- **Multiple source folders** can feed the same destination over time. Files with identical content are skipped; different files that happen to share a filename get a `_1`, `_2`, … suffix **before the extension only** (e.g. `IMG_2024.jpg`, `IMG_2024_1.jpg`).
-- **Never renames or moves** the original source files. PicSort only ever **copies** (`copy2`, preserving timestamps).
-- **Metadata-first**: dates come from ExifTool metadata; only files with no readable metadata fall back to the file's modified date. Any fallback use is logged to `fallback_used.log` in your per-user app-data folder.
+## 🧭 How it works
 
----
+1. **Scan** every source folder recursively for the file types of your chosen mode.
+2. **Read the date** with ExifTool: capture date for Media, creation date for Documents.
+3. **Pick the folder** `Year/MonthName/DD` from that date. The same tree is used no matter which source a file came from.
+4. **Dedupe**: if an identical file is already in that day-folder, skip it. A *different* file with the same name gets a `_1`, `_2`, … suffix before the extension.
+5. **Copy** with `copy2` so timestamps are preserved.
+6. **Summarise** in a boxed panel: scanned, copied, skipped, fallback-date files, errors.
 
-## 🚀 Releasing a New Version (maintainers)
+### Merge & dedupe behaviour
 
-1. Bump `__version__` in `src/picsort/__init__.py` (e.g. `0.1.0` → `0.2.0`).
-2. Commit the change.
-3. Tag and push:
+- Existing `Year/Month/Day` folders are **merged into**, never deleted or recreated.
+- Run the same sources against the same destination a hundred times: nothing is duplicated.
+- Files that had to fall back to the modified date are listed in `fallback_used.log` in PicSort's per-user data folder (`%LOCALAPPDATA%\picsort`).
 
-```
-git tag v0.2.0
-git push origin v0.2.0
-```
+## 🗺️ Roadmap
 
-GitHub Actions builds the package and publishes to PyPI **automatically** via Trusted Publishing (OIDC) — no tokens required. The package name on PyPI is `picsort-cli`; the installed command stays `picsort`.
+PicSort is Windows-first today. These are the improvements planned next, roughly in priority order:
 
----
+- [ ] **macOS & Linux support**: use a system `exiftool` from `PATH`, platform-correct data folders, and a CI matrix on all three OSes.
+- [ ] **Faster date reading**: batch files through a single ExifTool process instead of one process per file (a large speed-up on big libraries).
+- [ ] **`--dry-run` / preview**: show what would be copied, and where, before touching anything.
+- [ ] **Non-interactive flags**: `picsort --mode media --source … --dest … --yes` for scripts and scheduled tasks.
+- [ ] **Run report**: write a `sorted.csv` (source → destination, date used, status) next to the destination for easy auditing.
+- [ ] **Layout options**: `Year/Month`, `Year/Month/Day`, or custom patterns such as `{year}-{month}`.
+- [ ] **Both modes in one run**, color-coded by type.
+- [ ] **Event-aware sorting**: group bursts of photos from the same trip into a named folder.
+
+Ideas and PRs are welcome. Open an issue to discuss.
 
 ## 🛠 Troubleshooting
 
-### `picsort: command not found` after install
-Close and reopen your terminal, or re-run:
-
-```
-python -m pipx ensurepath
-```
-
-and restart the terminal.
-
-### Internet required on first run
-The first run downloads ExifTool automatically into your per-user app-data folder. To find the **current** version (versions rotate, old links stop working), PicSort scrapes exiftool.org for the latest Windows 64-bit download link instead of hardcoding a version. If you're offline or the site is unreachable, PicSort prints manual instructions:
-1. Download the **Windows Executable** zip (64-bit) from https://exiftool.org
-2. Extract the whole ZIP — **keep the `exiftool_files` folder** alongside it
-3. Copy the exe **and** the `exiftool_files` folder into `<user-app-data>\picsort\tools\`, renaming `exiftool(-k).exe` → `exiftool.exe`
-4. Re-run `picsort`.
-
-### ❓ Files sorted by the wrong date
-Some files (esp. screen recordings, edited exports, or files stripped of metadata) have no readable capture date. PicSort falls back to the file's **modified date** and logs it in `fallback_used.log`. If that's wrong, correct the file's modified timestamp and re-run — already-copied files are skipped, so use a fresh destination folder to re-sort.
-
----
-
-## 📸 Screenshot / Demo
-
-![PicSort sorting your photo & video library by date](assets/demo-image.png)
-
-![PicSort startup banner](docs/banner.png)
-
 <details>
+<summary><b><code>picsort: command not found</code> after installing</b></summary>
 
-<summary>Plain-text version of the startup banner</summary>
-
-```
-  ____ ___ ____     ____   ___  ____ _____
- |  _ \_ _/ ___|   / ___| / _ \|  _ \_   _|
- | |_) | | |   ____\___ \| | | | |_) || |
- |  __/| | |__|_____|__) | |_| |  _ < | |
- |_|  |___\____|   |____/ \___/|_| \_\|_|
-```
+Close and reopen your terminal, or run `python -m pipx ensurepath` and restart the terminal.
 
 </details>
 
-**A note on the font:** the Python app cannot control the terminal's font — that's
-set by your terminal emulator (Windows Terminal, macOS Terminal, iTerm2, etc.), not
-by the app or its ANSI codes. For the full "Mac Terminal" aesthetic, set your
-terminal's monospace font yourself — e.g. **JetBrains Mono** or **Fira Code**
-(SF Mono/Menlo on macOS). Optional and purely cosmetic.
+<details>
+<summary><b>"An Application Control policy has blocked this file" (Windows)</b></summary>
 
----
+Some locked-down machines block unsigned launcher `.exe` files such as `picsort.exe` or `pipx.exe`. Run PicSort through the Python inside its pipx environment instead, which the policy usually allows:
+
+```powershell
+& "$env:USERPROFILE\AppData\Local\pipx\pipx\venvs\picsort-cli\Scripts\python.exe" -c "from picsort.cli import main; main()"
+```
+
+If that is blocked too, the policy is managed by your administrator and needs an allow-list entry.
+
+</details>
+
+<details>
+<summary><b>The first run says ExifTool can't be downloaded</b></summary>
+
+PicSort scrapes exiftool.org for the current Windows 64-bit download (versions rotate, so nothing is hardcoded). If you're offline or the site is unreachable, PicSort prints manual steps:
+
+1. Download the **Windows Executable** zip (64-bit) from https://exiftool.org
+2. Extract the whole zip and **keep the `exiftool_files` folder** next to the exe
+3. Copy both into `%LOCALAPPDATA%\picsort\tools\`, renaming `exiftool(-k).exe` to `exiftool.exe`
+4. Run `picsort` again
+
+</details>
+
+<details>
+<summary><b>Some files were sorted by the wrong date</b></summary>
+
+Screen recordings, edited exports and files stripped of metadata have no readable capture date, so PicSort uses the file's modified date and records it in `fallback_used.log`. To re-sort, fix the timestamps and run again into a **fresh destination** (already-copied files are skipped).
+
+</details>
+
+<details>
+<summary><b>The loading animation looks garbled or I don't want it</b></summary>
+
+Set `PICSORT_NO_ANIM=1` to turn it off. For the best look, use a modern terminal such as Windows Terminal.
+
+</details>
+
+## 🎨 Look & feel
+
+Screenshot of a run:
+
+![PicSort sorting a photo library by date](https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/demo-image.png)
+
+![PicSort startup banner](https://raw.githubusercontent.com/barigalasunil/pic-sort/master/docs/banner.png)
+
+> **About fonts:** the terminal font is chosen by your terminal emulator, not by PicSort. For the full look, set a monospace font such as **JetBrains Mono** or **Fira Code** (SF Mono / Menlo on macOS).
+
+## 🚢 Releasing a new version (maintainers)
+
+1. Bump `__version__` in `src/picsort/__init__.py`.
+2. Commit, then tag and push:
+
+   ```bash
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+GitHub Actions builds the package and publishes it to PyPI via Trusted Publishing (OIDC), so no tokens are stored. The PyPI package is `picsort-cli`; the installed command is `picsort`.
+
+### Link preview & social card
+
+- `assets/social-preview.png` (1280 × 640) is the card shown when the repo link is shared. Upload it once under **Settings → General → Social preview**. GitHub has no API for this.
+- `site/index.html` is a landing page with Open Graph and Twitter tags. Enable it under **Settings → Pages → Source: GitHub Actions**, and it's published at `https://barigalasunil.github.io/pic-sort/` by `.github/workflows/pages.yml`.
+- Assets live in `assets/`: `logo.svg`, `logo-animated.svg`, `logo.png`, `hero.svg`, `loader-demo.gif`, `social-preview.png`.
 
 ## 📄 License
 
-Distributed under the **MIT License**. See [LICENSE](LICENSE) for more information.
+Released under the **MIT License**. See [LICENSE](https://github.com/barigalasunil/pic-sort/blob/master/LICENSE).
+
+<div align="center">
+<sub>Made for people with ten thousand photos and no idea which year they're from.</sub>
+</div>

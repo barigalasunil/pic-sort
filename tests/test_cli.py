@@ -4,20 +4,20 @@ from contextlib import redirect_stdout
 
 import pytest
 
-from picsort import cli
+from picsort import __version__, cli
 
 
 def test_version_flag_short_circuits_no_network(capsys):
     cli.main(["--version"])
     out = capsys.readouterr().out
     assert "picsort" in out
-    assert "0.1.0" in out
+    assert __version__ in out
 
 
 def test_version_short_flag(capsys):
     cli.main(["-V"])
     out = capsys.readouterr().out
-    assert "0.1.0" in out
+    assert __version__ in out
 
 
 def test_select_mode_returns_valid_key(monkeypatch):

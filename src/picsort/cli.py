@@ -13,7 +13,7 @@ from rich.live import Live
 from rich.panel import Panel
 from rich.text import Text
 
-from picsort import __version__, core, ui
+from picsort import __version__, core, splash, ui
 from picsort import update_check
 
 GREEN = core.GREEN
@@ -56,12 +56,14 @@ def main(argv=None) -> None:
         return
 
     print_logo()
-    update_check.check_for_update()
+    with splash.Loader("Checking for updates"):
+        update_check.check_for_update()
 
     mode = select_mode()
     cfg = core.MODE_CONFIGS[mode]
 
-    core.ensure_exiftool()
+    with splash.Loader("Setting up ExifTool"):
+        core.ensure_exiftool()
 
     raw = prompt_input("Enter source folder path(s) (separate multiple with commas): ").strip()
     source_raw = raw
@@ -88,7 +90,8 @@ def main(argv=None) -> None:
         _exit_prompt()
         return
 
-    all_files = list(core.scan_sources(sources, cfg["extensions"]))
+    with splash.Loader(f"Scanning {len(sources)} source folder(s)"):
+        all_files = list(core.scan_sources(sources, cfg["extensions"]))
     total = len(all_files)
     if total == 0:
         console_print(f"  No {cfg['label']} files found in the given source folder(s).", YELLOW)
