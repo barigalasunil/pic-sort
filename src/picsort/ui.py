@@ -26,6 +26,8 @@ CONSOLE = Console()
 
 _ACTIVITY_MAX = 8
 
+LAYOUT_NAMES = {"date": "Date", "category": "Category, then date"}
+
 
 def console_print(text="", style="", **kwargs):
     """Print a plain (non-live) line, optionally styled with a rich color."""
@@ -43,6 +45,15 @@ def _render_text(renderable) -> str:
     tmp = _Console(width=max(80, CONSOLE.width), force_terminal=False, record=True)
     tmp.print(renderable, end="")
     return tmp.export_text()
+
+
+def _render_ansi(renderable, height: int = 34) -> Text:
+    """Render to a colored Text (ANSI preserved) so a finished screen keeps its colors."""
+    from rich.console import Console as _Console
+    tmp = _Console(width=max(80, CONSOLE.width), height=height, force_terminal=True,
+                   color_system=CONSOLE.color_system or "truecolor", record=True)
+    tmp.print(renderable, end="")
+    return Text.from_ansi(tmp.export_text(styles=True))
 
 
 def _human_bytes(n: int) -> str:
@@ -110,6 +121,29 @@ def _per_type_table(type_counts: dict, mode_cfg) -> Table:
     return table
 
 
+def _categories_table(cat_counts: dict, categories: dict) -> Table:
+    """Compact two-column table of category -> count (category colors)."""
+    table = Table.grid(padding=(0, 2), expand=True)
+    for _ in range(2):
+        table.add_column(ratio=1, no_wrap=True, overflow="ellipsis")
+        table.add_column(justify="right", no_wrap=True)
+    items = list(categories.items())
+    half = (len(items) + 1) // 2
+    left, right = items[:half], items[half:]
+    for i in range(half):
+        row = []
+        for col in (left, right):
+            if i < len(col):
+                name, color = col[i]
+                n = cat_counts.get(name, 0)
+                dim = DIM if n == 0 else color
+                row += [Text(f"# {name}", style=dim), Text(str(n), style=dim)]
+            else:
+                row += [Text(""), Text("")]
+        table.add_row(*row)
+    return table
+
+
 def _stats_table(cfg, counts: dict, total_files: int, processed: int,
                  elapsed: float, drive_src, drive_dest) -> Table:
     grid = Table.grid(padding=(0, 2))
@@ -150,12 +184,17 @@ def _progress_renderable(processed: int, total: int, style: str) -> Progress:
 
 
 def _right_panel(cfg, counts, type_counts, activity_lines, total, processed,
-                 start, drive_src, drive_dest) -> Panel:
+                 start, drive_src, drive_dest, cat_counts=None, layout="date") -> Panel:
     elapsed = time.time() - start
+    if layout == "category":
+        from picsort import categories as _cats
+        middle = [Text("Categories:", style="bold"),
+                  _categories_table(cat_counts or {}, _cats.categories_for_mode(cfg.get("key", "media")))]
+    else:
+        middle = [Text("Per type:", style="bold"), _per_type_table(type_counts, cfg)]
     body = Group(
         _stats_table(cfg, counts, total, processed, elapsed, drive_src, drive_dest),
-        Text("Per type:", style="bold"),
-        _per_type_table(type_counts, cfg),
+        *middle,
         Text(),
         _activity_list(activity_lines, cfg["accent"]),
         _progress_renderable(processed, total, cfg["accent"]),
@@ -196,16 +235,15 @@ def _title_bar() -> Panel:
 
 
 def _build_layout(cfg, left: Panel, right: Panel) -> Layout:
+    body = Layout(name="body")
+    body.split_row(
+        Layout(left, name="left", ratio=2),
+        Layout(right, name="right", ratio=3),
+    )
     layout = Layout(name="root")
-    layout.split(
+    layout.split_column(
         Layout(_title_bar(), name="title", size=3),
-        Layout(
-            Layout.split_row(
-                Layout(left, name="left", ratio=2),
-                Layout(right, name="right", ratio=3),
-            ),
-            name="body",
-        ),
+        body,
     )
     return layout
 
@@ -225,18 +263,25 @@ def _legend(mode_cfg) -> Text:
     return t
 
 
-def _legend_text(cfg) -> Text:
+def _legend_text(cfg, layout="date") -> Text:
     t = Text()
-    for kind, info in cfg["types"].items():
-        t.append(f"# {info['label']}", style=info["color"])
-        t.append("\n")
+    if layout == "category":
+        from picsort import categories as _cats
+        for name, color in _cats.categories_for_mode(cfg.get("key", "media")).items():
+            t.append(f"# {name}", style=color)
+            t.append("\n")
+    else:
+        for kind, info in cfg["types"].items():
+            t.append(f"# {info['label']}", style=info["color"])
+            t.append("\n")
     t.append("# fallback", style=FALLBACK)
     t.append("\n")
     t.append("# error", style=RED)
     return t
 
 
-def _summary_panel(cfg, panel: dict, type_counts: dict, elapsed) -> Panel:
+def _summary_panel(cfg, panel: dict, type_counts: dict, elapsed,
+                   layout="date", reports=None) -> Panel:
     table = Table(show_header=False, box=box.SIMPLE, padding=(0, 2), expand=True)
     table.add_column("key")
     table.add_column("value", justify="right")
@@ -251,6 +296,9 @@ def _summary_panel(cfg, panel: dict, type_counts: dict, elapsed) -> Panel:
         ("Errors", str(panel["errors"])),
         ("Elapsed", _fmt_elapsed(elapsed)),
     ]
+    rows.insert(1, ("Organized by", LAYOUT_NAMES.get(layout, layout)))
+    if reports:
+        rows.append(("Reports", f"{Path(reports[0]).parent.name}/  ({len(reports)} CSV)"))
     for label, value in rows:
         color = RED if label.startswith("Errors") else (GREEN if label == "Mode" else DIM)
         table.add_row(
@@ -262,20 +310,28 @@ def _summary_panel(cfg, panel: dict, type_counts: dict, elapsed) -> Panel:
                  border_style=GREEN, box=box.ROUNDED, expand=True)
 
 
-def print_summary(panel, cfg, type_counts, elapsed) -> None:
+def print_summary(panel, cfg, type_counts, elapsed, layout="date",
+                  cat_counts=None, reports=None) -> None:
     CONSOLE.print()
-    CONSOLE.print(_summary_panel(cfg, panel, type_counts, elapsed))
+    CONSOLE.print(_summary_panel(cfg, panel, type_counts, elapsed, layout=layout, reports=reports))
 
-    parts = []
-    for kind, info in cfg["types"].items():
-        parts.append(Text(f"{info['label']}: {type_counts.get(kind, 0)}", style=info["color"]))
-    sep = Text("    ")
     line = Text()
-    for i, p in enumerate(parts):
-        if i:
-            line.append_text(sep)
-        line.append_text(p)
+    if layout == "category" and cat_counts:
+        from picsort import categories as _cats
+        colors = _cats.categories_for_mode(cfg.get("key", "media"))
+        items = [(n, c) for n, c in cat_counts.items() if c]
+        for i, (name, n) in enumerate(items):
+            if i:
+                line.append("    ")
+            line.append(f"{name}: {n}", style=colors.get(name, DIM))
+    else:
+        for i, (kind, info) in enumerate(cfg["types"].items()):
+            if i:
+                line.append("    ")
+            line.append(f"{info['label']}: {type_counts.get(kind, 0)}", style=info["color"])
     CONSOLE.print(line)
+    if reports:
+        CONSOLE.print(Text(f"Reports saved in {Path(reports[0]).parent}", style=DIM))
     CONSOLE.print()
 
 
@@ -286,3 +342,56 @@ def _center_block(text: str) -> str:
     return "\n".join(
         "".ljust(max(0, (width - len(l)) // 2)) + l for l in lines
     )
+
+
+# ---------------------------------------------------------------------------
+# Guided-flow panels (reused by the CLI and by the README screenshots)
+# ---------------------------------------------------------------------------
+
+def _step_header(n: int, total: int, title: str) -> Text:
+    t = Text()
+    t.append(f"  Step {n}/{total}", style=f"bold {core.THEME['header']}")
+    t.append("  ·  ", style=DIM)
+    t.append(title, style="bold")
+    return t
+
+
+def _menu_panel(title: str, options: list, width=None) -> Panel:
+    """options: [(label, description, example|None)] -> numbered menu panel."""
+    body = Text()
+    for i, (label, desc, example) in enumerate(options, 1):
+        body.append(f"[{i}] ", style=f"bold {GREEN}")
+        body.append(f"{label}\n", style="bold")
+        body.append(f"     {desc}\n", style=DIM)
+        if example:
+            body.append(f"     {example}\n", style=core.THEME["teal"])
+        if i != len(options):
+            body.append("\n")
+    return Panel(body, title=f"[{core.THEME['header']}] {title}", title_align="left",
+                 border_style=core.THEME["header"], box=box.ROUNDED, padding=(1, 2),
+                 width=width or max(40, min(72, CONSOLE.width - 4)))
+
+
+def _plan_panel(cfg, layout: str, sources, dest, kind_counts: dict, total: int,
+                width=None) -> Panel:
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style=DIM)
+    grid.add_column()
+    grid.add_row("Mode", Text(cfg["label"], style="bold"))
+    grid.add_row("Organize by", Text(LAYOUT_NAMES.get(layout, layout), style=GREEN))
+    pattern = ("<dest>/<Category>/YYYY/Month/DD/" if layout == "category"
+               else "<dest>/YYYY/Month/DD/")
+    grid.add_row("Folders", Text(pattern, style=core.THEME["teal"]))
+    for i, sp in enumerate(sources):
+        grid.add_row("Sources" if i == 0 else "", Text(str(sp)))
+    grid.add_row("Destination", Text(str(dest)))
+    grid.add_row("Found", Text(f"{total} file(s)", style="bold"))
+    for kind, n in kind_counts.items():
+        info = cfg["types"].get(kind)
+        if info and n:
+            grid.add_row("", Text(f"{info['label']}: {n}", style=info["color"]))
+    grid.add_row("Reports", Text(f"<dest>/{core.REPORT_DIR_NAME}/sorted-*.csv, duplicates-*.csv", style=DIM))
+    grid.add_row("Originals", Text("never moved or changed - copy only", style=DIM))
+    return Panel(grid, title=f"[{GREEN}] PLAN", title_align="left", border_style=GREEN,
+                 box=box.ROUNDED, padding=(1, 2),
+                 width=width or max(40, min(88, CONSOLE.width - 4)))

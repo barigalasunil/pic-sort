@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PicSort — sort photos, videos &amp; documents by date</title>
-<meta name="description" content="PicSort is a terminal app that copies your photos, videos and documents into a clean Year / Month / Day folder tree using their real metadata dates. Copy-only, dedupe-aware, safe to re-run.">
+<title>PicSort — sort photos, videos &amp; documents by date or category, no AI</title>
+<meta name="description" content="PicSort is a terminal app that copies your photos, videos and documents into Year / Month / Day folders, or into categories like Screenshots, WhatsApp and Selfies, using file metadata only. No AI, no cloud. Copy-only, dedupe-aware, with CSV reports.">
 <meta name="theme-color" content="#14161a">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://barigalasunil.github.io/pic-sort/">
@@ -13,21 +13,21 @@
 <!-- Open Graph (Facebook, LinkedIn, WhatsApp, Slack, Discord, iMessage...) -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PicSort">
-<meta property="og:title" content="PicSort — sort photos, videos &amp; documents by date">
-<meta property="og:description" content="A terminal app that copies your library into Year / Month / Day folders using real metadata dates. Copy-only, dedupe-aware, safe to re-run.  pipx install picsort-cli">
+<meta property="og:title" content="PicSort — sort photos, videos &amp; documents by date or category">
+<meta property="og:description" content="Sort photos, videos and documents by date or category using file metadata only. No AI, copy-only, with CSV reports.  pipx install picsort-cli">
 <meta property="og:url" content="https://barigalasunil.github.io/pic-sort/">
 <meta property="og:image" content="https://barigalasunil.github.io/pic-sort/assets/social-preview.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="PicSort logo and a terminal showing photos sorted into 2026/December/22 folders">
+<meta property="og:image:alt" content="PicSort logo and a terminal showing photos sorted into Screenshots, WhatsApp, Camera and Selfies folders">
 
 <!-- Twitter / X -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="PicSort — sort photos, videos &amp; documents by date">
-<meta name="twitter:description" content="Copy-only, dedupe-aware, safe to re-run.  pipx install picsort-cli">
+<meta name="twitter:title" content="PicSort — sort photos, videos &amp; documents by date or category">
+<meta name="twitter:description" content="Metadata-only photo sorting. No AI, copy-only, CSV reports.  pipx install picsort-cli">
 <meta name="twitter:image" content="https://barigalasunil.github.io/pic-sort/assets/social-preview.png">
-<meta name="twitter:image:alt" content="PicSort logo and a terminal showing photos sorted into date folders">
+<meta name="twitter:image:alt" content="PicSort logo and a terminal showing photos sorted into category folders">
 
 <style>
 :root{
@@ -97,8 +97,8 @@ footer{margin-top:40px;border-top:1px solid var(--line);padding:26px 0 44px;colo
   <main>
     <div class="hero">
       <div>
-        <h1>Your library, <span>sorted by date.</span></h1>
-        <p class="lead">PicSort copies your photos, videos and documents into a clean <b>Year / Month / Day</b> tree, using the real date stored inside each file. Terminal-only, copy-only, safe to re-run.</p>
+        <h1>Your library, <span>sorted by metadata.</span></h1>
+        <p class="lead">PicSort copies your photos, videos and documents into a clean <b>Year / Month / Day</b> tree, or into <b>categories</b> like Screenshots, WhatsApp and Selfies, using the data stored inside each file. <b>No AI</b>, no uploads. Terminal-only, copy-only, safe to re-run.</p>
         <div class="install"><code><i>$</i> pipx install picsort-cli</code><button id="copy" type="button">Copy</button></div>
         <div class="cta">
           <a class="btn primary" href="https://github.com/barigalasunil/pic-sort">View on GitHub</a>
@@ -116,35 +116,46 @@ footer{margin-top:40px;border-top:1px solid var(--line);padding:26px 0 44px;colo
         <div class="card"><h3><span class="dot" style="background:var(--teal)"></span>Copy-only</h3><p>Files are copied with timestamps preserved. Filenames never change; true name clashes get a <code>_1</code>, <code>_2</code> suffix.</p></div>
         <div class="card"><h3><span class="dot" style="background:var(--green)"></span>Dedupe-aware</h3><p>Content hashing skips files you already have. Big videos use a fast size + partial-hash fingerprint.</p></div>
         <div class="card"><h3><span class="dot" style="background:var(--yellow)"></span>Safe to re-run</h3><p>Merges into existing folders. Point several sources at one destination, over and over.</p></div>
-        <div class="card"><h3><span class="dot" style="background:#C678DD"></span>Media or Documents</h3><p>Pick a mode at startup: photos &amp; videos, or PDF, Word, Excel and PowerPoint.</p></div>
-        <div class="card"><h3><span class="dot" style="background:#E06C75"></span>Live terminal UI</h3><p>A split-panel dashboard with progress, per-type counts, drive space and a final summary.</p></div>
+        <div class="card"><h3><span class="dot" style="background:#C678DD"></span>Categories, no AI</h3><p>Optional <code>Category/Year/Month/Day</code> layout decided by EXIF tags, filenames and extensions. Fully offline and explainable.</p></div>
+        <div class="card"><h3><span class="dot" style="background:#E06C75"></span>CSV reports</h3><p><code>sorted.csv</code> and <code>duplicates.csv</code> show where every file went and which copy was kept.</p></div>
       </div>
     </section>
 
     <section id="how">
       <h2>How it works</h2>
-      <p class="sub">Install once, run it from any folder.</p>
+      <p class="sub">Four questions, one plan, then it runs.</p>
       <div class="how">
         <ol>
           <li><b>Install</b> with <code>pipx install picsort-cli</code>.</li>
-          <li><b>Run</b> <code>picsort</code> and choose Media or Documents.</li>
+          <li><b>Run</b> <code>picsort</code>, choose Media or Documents, then <i>Date only</i> or <i>Category, then date</i>.</li>
           <li><b>Give it</b> one or more source folders (comma-separated) and a destination.</li>
-          <li><b>Watch</b> every file land in its <code>Year/Month/Day</code> folder.</li>
+          <li><b>Review the plan</b>, press Enter, and watch every file land in its folder.</li>
         </ol>
 <pre><span class="d">Destination/</span>
-<span class="b">└── 2026/</span>
-<span class="t">    └── December/</span>
-<span class="g">        ├── 22/</span>
-<span class="w">        │   ├── IMG_4912.JPG</span>
-<span class="w">        │   └── VID_0231.MP4</span>
-<span class="g">        └── 23/</span>
-<span class="w">            └── Invoice.PDF</span></pre>
+<span class="t">├── Screenshots/2026/December/22/</span>
+<span class="g">├── WhatsApp/2026/December/22/</span>
+<span class="b">├── Camera/2026/December/22/</span>
+<span class="w">├── Selfies/ · Videos/ · Panoramas/ …</span>
+<span class="d">└── _PicSort/  sorted.csv  duplicates.csv</span></pre>
       </div>
+    </section>
+
+    <section id="categories">
+      <h2>Categories without AI</h2>
+      <p class="sub">The first matching rule wins. Every decision traces back to a tag, a filename pattern or an extension.</p>
+      <img class="demo" src="assets/how-categories-work.png" alt="Rules that map metadata signals to category folders" loading="lazy">
+    </section>
+
+    <section id="screens">
+      <h2>What it looks like</h2>
+      <p class="sub">Rendered from the real interface with sample data.</p>
+      <img class="demo" src="assets/flow-2-plan.png" alt="PicSort plan screen" loading="lazy" style="margin-bottom:20px">
+      <img class="demo" src="assets/flow-3-live.png" alt="PicSort live dashboard with per-category counts" loading="lazy">
     </section>
   </main>
 
   <footer>
-    <span>MIT licensed &middot; Windows, macOS &amp; Linux terminals</span>
+    <span>MIT licensed &middot; Windows terminals</span>
     <span><a href="https://github.com/barigalasunil/pic-sort">github.com/barigalasunil/pic-sort</a></span>
   </footer>
 </div>

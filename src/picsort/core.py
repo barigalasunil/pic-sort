@@ -5,6 +5,10 @@ This module holds all non-UI behavior and deliberately imports nothing from
 the UI layer. It does not create a module-level Console.
 """
 
+from __future__ import annotations
+
+import csv
+import json
 import datetime
 import hashlib
 import os
@@ -136,6 +140,9 @@ MODE_CONFIGS = {
         },
     },
 }
+
+for _key, _cfg_ in MODE_CONFIGS.items():
+    _cfg_["key"] = _key
 
 _TYPE_BY_EXT: dict = {}
 for _cfg in MODE_CONFIGS.values():
@@ -282,6 +289,43 @@ def read_capture_date(file_path: Path, tags) -> datetime.datetime | None:
     return None
 
 
+# Extra tags read (in the same ExifTool call as the dates) to pick a category.
+META_TAGS = ["Make", "Model", "LensModel", "Lens", "Software", "UserComment",
+             "ImageWidth", "ImageHeight"]
+
+
+def read_file_info(file_path: Path, date_tags):
+    """One ExifTool call returning (capture_date | None, metadata dict).
+
+    The metadata dict holds the `META_TAGS` that exist in the file and is what
+    `categories.classify` works from.
+    """
+    exe = tools_exiftool()
+    tags = list(date_tags) + META_TAGS
+    try:
+        proc = subprocess.run(
+            [str(exe), "-json", "-q", "-q"] + ["-" + t for t in tags] + [str(file_path)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+        data = json.loads(proc.stdout)[0] if proc.stdout.strip() else {}
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+        return None, {}
+
+    dt = None
+    for tag in date_tags:
+        val = data.get(tag)
+        if val:
+            dt = _parse_exif_datetime(str(val))
+            if dt is not None:
+                break
+    meta = {t: data[t] for t in META_TAGS if t in data}
+    return dt, meta
+
+
 def _parse_exif_datetime(value: str) -> datetime.datetime | None:
     text = value.strip()
     text = re.sub(r"^(\d{4}):(\d{2}):(\d{2})", r"\1-\2-\3", text)
@@ -325,21 +369,34 @@ def file_identity(path: Path) -> tuple:
 # Destination folder + copy logic
 # ---------------------------------------------------------------------------
 
-def destination_for(dest_root: Path, dt: datetime.datetime) -> Path:
+def destination_for(dest_root: Path, dt: datetime.datetime,
+                    category: str | None = None) -> Path:
+    """Year/Month/Day, optionally nested under a category folder."""
     month_name = dt.strftime("%B")
-    return dest_root / str(dt.year) / month_name / f"{dt.day:02d}"
+    base = dest_root / category if category else dest_root
+    return base / str(dt.year) / month_name / f"{dt.day:02d}"
 
 
-def unique_copy_path(dest_day_dir: Path, filename: str, src_identity) -> Path | None:
+def place_file(dest_day_dir: Path, filename: str, src_identity):
+    """Pick where a file should be copied.
+
+    Returns (target, kept):
+      * (path, None)      - a free name was found; copy to `path`
+      * (None, existing)  - an identical file is already at `existing`; skip
+    """
     dest_day_dir.mkdir(parents=True, exist_ok=True)
     for candidate in _candidate_names(dest_day_dir, filename):
         verdict = _probe(dest_day_dir, candidate, src_identity)
         if verdict == "same":
-            return None
+            return None, candidate
         if verdict == "free":
             cache_put(dest_day_dir, candidate, src_identity)
-            return candidate
-    return None
+            return candidate, None
+    return None, None
+
+
+def unique_copy_path(dest_day_dir: Path, filename: str, src_identity) -> Path | None:
+    return place_file(dest_day_dir, filename, src_identity)[0]
 
 
 def _candidate_names(dest_day_dir: Path, filename: str):
@@ -393,6 +450,80 @@ def log_fallback(path, dt) -> None:
             f.write(f"{datetime.datetime.now().isoformat()} | {path} | used mtime {dt}\n")
     except OSError:
         pass
+
+
+# ---------------------------------------------------------------------------
+# Run report (CSV): what happened to every file
+# ---------------------------------------------------------------------------
+
+REPORT_DIR_NAME = "_PicSort"
+
+
+class RunReport:
+    """Writes sorted-<stamp>.csv and duplicates-<stamp>.csv under <dest>/_PicSort.
+
+    sorted.csv     one row per file: source, destination, date, where the date
+                   came from, category, status.
+    duplicates.csv one row per skipped duplicate: the source and the copy that
+                   was kept, so nothing is silently dropped.
+    Files are created lazily (no duplicates.csv unless there are duplicates).
+    """
+
+    SORTED_COLS = ["source", "destination", "date", "date_source", "category", "status", "note"]
+    DUP_COLS = ["duplicate_source", "kept_copy"]
+
+    def __init__(self, dest_root: Path):
+        self.dest_root = Path(dest_root)
+        self.dir = self.dest_root / REPORT_DIR_NAME
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.sorted_path = self.dir / f"sorted-{stamp}.csv"
+        self.dup_path = self.dir / f"duplicates-{stamp}.csv"
+        self._files: dict = {}
+        self._writers: dict = {}
+        self._created: list = []
+
+    def _writer(self, path: Path, cols):
+        if path not in self._writers:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            fh = open(path, "w", newline="", encoding="utf-8-sig")  # opens cleanly in Excel
+            w = csv.writer(fh)
+            w.writerow(cols)
+            self._files[path] = fh
+            self._created.append(path)
+            self._writers[path] = w
+        return self._writers[path]
+
+    def _rel(self, p) -> str:
+        try:
+            return str(Path(p).relative_to(self.dest_root))
+        except ValueError:
+            return str(p)
+
+    def add(self, source, destination, dt, date_source, category, status,
+            kept=None, note=""):
+        try:
+            self._writer(self.sorted_path, self.SORTED_COLS).writerow([
+                str(source), self._rel(destination) if destination else "",
+                dt.strftime("%Y-%m-%d %H:%M:%S") if dt else "",
+                date_source, category or "", status, note,
+            ])
+            if status == "duplicate" and kept is not None:
+                self._writer(self.dup_path, self.DUP_COLS).writerow([str(source), self._rel(kept)])
+        except OSError:
+            pass
+
+    @property
+    def written(self) -> list:
+        return list(self._created)
+
+    def close(self) -> None:
+        for fh in self._files.values():
+            try:
+                fh.close()
+            except OSError:
+                pass
+        self._files.clear()
+        self._writers.clear()
 
 
 # ---------------------------------------------------------------------------
