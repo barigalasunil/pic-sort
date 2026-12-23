@@ -1,202 +1,107 @@
-<div align="center">
+# picsort
 
-<a href="https://github.com/barigalasunil/pic-sort">
-  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/hero.svg" alt="PicSort — sort photos, videos and documents by date or category, from file metadata, no AI" width="100%">
-</a>
+<img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/hero.svg" alt="picsort: sort photos, videos and documents by date or category from file metadata" width="100%">
 
-<br>
+A command-line tool for Windows that copies photos, videos and documents into folders named after the date they were taken. It reads the dates and camera details stored inside each file (with [ExifTool](https://exiftool.org)), so there is no AI and nothing leaves your machine. Your original files are never moved, renamed or deleted.
 
-[![PyPI](https://img.shields.io/pypi/v/picsort-cli?color=61AFEF&label=PyPI&logo=pypi&logoColor=white)](https://pypi.org/project/picsort-cli/)
-[![Python](https://img.shields.io/badge/python-3.9%2B-56B6C2?logo=python&logoColor=white)](https://www.python.org/)
-[![CI](https://img.shields.io/github/actions/workflow/status/barigalasunil/pic-sort/ci.yml?label=CI&color=98C379)](https://github.com/barigalasunil/pic-sort/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/platform-Windows-E5C07B?logo=windows&logoColor=white)](#-roadmap)
-[![License: MIT](https://img.shields.io/badge/license-MIT-C678DD)](https://github.com/barigalasunil/pic-sort/blob/master/LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/picsort-cli)](https://pypi.org/project/picsort-cli/)
+[![CI](https://github.com/barigalasunil/pic-sort/actions/workflows/ci.yml/badge.svg)](https://github.com/barigalasunil/pic-sort/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Install](#-install)** &nbsp;·&nbsp; **[Usage](#-usage)** &nbsp;·&nbsp; **[Categories](#-categories-no-ai)** &nbsp;·&nbsp; **[Reports](#-reports)** &nbsp;·&nbsp; **[How it works](#-how-it-works)** &nbsp;·&nbsp; **[Roadmap](#-roadmap)** &nbsp;·&nbsp; **[Troubleshooting](#-troubleshooting)**
-
-</div>
-
----
-
-PicSort is a **terminal app** that copies your photos, videos and documents into a clean folder tree using the **real metadata stored inside each file**. No AI, no cloud, no uploads: it reads EXIF / QuickTime tags with [ExifTool](https://exiftool.org) and applies plain, explainable rules. It never moves, renames or deletes your originals, skips duplicates, and is safe to run again and again.
-
-Pick the layout you want at startup:
+I wrote it to clean up a phone backup spread over several drives. Two layouts are available:
 
 ```text
- [1] Date only                              [2] Category, then date
- Destination/                               Destination/
- └── 2026/                                  ├── Camera/2026/December/22/IMG_4912.JPG
-     └── December/                          ├── Screenshots/2026/December/22/Screenshot_1.png
-         ├── 22/                            ├── WhatsApp/2026/December/22/IMG-…-WA0007.jpg
-         │   ├── IMG_4912.JPG               ├── Videos/2026/December/22/VID_0231.MP4
-         │   └── VID_0231.MP4               └── _PicSort/  (sorted.csv, duplicates.csv)
-         └── 23/Invoice.PDF
+Date only                                Category, then date
+Destination/                             Destination/
+  2026/                                    Camera/2026/December/22/IMG_4912.JPG
+    December/                              Screenshots/2026/December/22/Screenshot_1.png
+      22/IMG_4912.JPG                      WhatsApp/2026/December/22/IMG-20261222-WA0007.jpg
+      22/VID_0231.MP4                      Videos/2026/December/22/VID_0231.MP4
+      23/Invoice.PDF                       _PicSort/sorted-....csv
 ```
 
-> Inspired by [claude-photo-sorter](https://github.com/kairothq/claude-photo-sorter), which sorts photos into folders like Selfies and Screenshots **with AI**. PicSort gets the same kind of result **from metadata alone**: faster, fully offline, and every decision can be traced to a tag or a filename pattern.
+The category idea comes from [claude-photo-sorter](https://github.com/kairothq/claude-photo-sorter), which does it with an AI model. This version uses fixed rules on file metadata and names, so the same file always lands in the same folder and you can see why.
 
-## ✨ Features
+## Install
 
-| | |
-|---|---|
-| 🔎 **Metadata only, no AI** | Folders are chosen from EXIF tags, file names and extensions. Same file in, same folder out, every time, and no photo ever leaves your computer. |
-| 🗂️ **Date or category layout** | `Year/Month/Day`, or `Category/Year/Month/Day` with Camera, Selfies, Screenshots, Screen Recordings, WhatsApp, Panoramas, Edited, RAW, Videos and more. |
-| 📅 **Real dates** | Media reads the capture date from EXIF / video metadata. Documents use their **creation** date. Falls back to the file's modified time only when no metadata exists, and logs which files. |
-| 🛡️ **Copy-only** | Originals are never moved, renamed or deleted. Copies keep their timestamps. |
-| 🧬 **Dedupe-aware** | Files are hashed. Identical content is skipped anywhere in the same run, and against same-named files already in the destination folder. Files over 100 MB use a fast size + partial-hash fingerprint. |
-| 🔁 **Safe to re-run** | Merges into existing folders. Point several sources at one destination, as often as you like. |
-| 🧾 **CSV reports** | Every run writes `sorted.csv` and `duplicates.csv` so you can see where each file went and which copy was kept. |
-| 🗃️ **Two modes** | **Media** (photos & videos) or **Documents** (PDF, Word, Excel, PowerPoint), chosen at startup. |
-| 🖥️ **Live terminal UI** | A split-panel dashboard built on [`rich`](https://github.com/Textualize/rich): progress, per-type counts, elapsed time, drive space, and a boxed summary at the end. |
-| 🎞️ **Animated loader** | The logo animates while PicSort scans folders or sets up ExifTool. See [below](#-the-loading-animation). |
-| ⚡ **Zero setup** | Installs globally with `pipx`, downloads ExifTool for you on first run, and tells you when an update is out. |
+You need Python 3.9 or newer and [pipx](https://pipx.pypa.io).
 
-## 📦 Install
-
-```bash
+```powershell
 pipx install picsort-cli
-```
-
-*That's it. It installs globally and works from any folder.*
-
-<details>
-<summary><b>Don't have pipx yet?</b></summary>
-
-```bash
-python -m pip install --user pipx
-python -m pipx ensurepath
-```
-
-Then close and reopen your terminal before running the install command above.
-
-</details>
-
-**Updates are automatic.** Each time you start `picsort` it checks PyPI (at most once a day). If a newer version exists it installs it, restarts itself, and then continues to the menu. If the update can't be installed (offline, locked-down PC), it just carries on with your current version. Skip it with `picsort --no-update` or by setting `PICSORT_NO_UPDATE=1`.
-
-**Uninstall** with `pipx uninstall picsort-cli`. If `pipx upgrade picsort-cli` ever says *"Unable to parse package spec"*, the package was once installed from a local folder; fix it with `pipx install --force picsort-cli`.
-
-## 🚀 Usage
-
-```bash
 picsort
 ```
 
-PicSort walks you through four short steps, shows you a **plan**, and only starts copying after you confirm.
+ExifTool is downloaded on the first run, so you need internet that once. On later launches PicSort checks PyPI at most once a day and installs a newer version of itself if there is one. Turn that off with `picsort --no-update` or `PICSORT_NO_UPDATE=1`.
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/flow-1-choose.png" alt="Steps 1 and 2: choose a mode, then choose how to organize" width="640">
-</div>
+## Using it
 
-1. **What are you sorting?** `[1] Media` or `[2] Documents`.
-2. **How should it be organized?** `[1] Date only` (press Enter) or `[2] Category, then date`.
-3. **Where are your files?** One or more source folders, comma-separated.
-4. **Where should the sorted copies go?** The destination folder.
+Run `picsort` and answer four questions:
 
-On first run, ExifTool is downloaded automatically (internet needed once).
+1. Media (photos and videos) or Documents (PDF, Word, Excel, PowerPoint)
+2. Date only, or category then date
+3. Source folder or folders, separated by commas
+4. Destination folder
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/flow-2-plan.png" alt="Steps 3 and 4, then the plan screen with a Start sorting confirmation" width="760">
-</div>
+It then prints a plan with the file counts and asks before copying anything.
 
-The **plan** lists exactly what will happen (layout, folders, file counts, where the reports go). Press **Enter** to start, or **`n`** to stop; nothing has been copied yet at that point.
+![Choosing a mode and a layout](assets/flow-1-choose.png)
 
-Then the live dashboard takes over. The left panel is your legend (in category mode, each category has its own color), the right panel shows progress, per-category counts and the latest files:
+![The plan screen](assets/flow-2-plan.png)
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/flow-3-live.png" alt="Live dashboard while sorting, with per-category counts" width="860">
-</div>
+While it runs, the left panel is a legend and the right shows progress, counts per category and the last few files.
 
-When it finishes, the summary stays on screen with the totals and the report location:
+![Sorting in progress](assets/flow-3-live.png)
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/flow-4-done.png" alt="Finished run: summary panel and category counts" width="860">
-</div>
+When it finishes, the totals stay on screen.
 
-<sub>Screenshots are rendered from PicSort's real interface with sample data.</sub>
+![Finished run](assets/flow-4-done.png)
 
-| Mode | File types |
+*These screenshots were rendered from the real interface with made-up file names.*
+
+Media mode handles `jpg jpeg png gif bmp tif tiff webp heic heif avif raw cr2 nef arw dng insv insp` and `mp4 mov avi mkv wmv flv m4v 3gp webm mts m2ts`. Documents mode handles `pdf doc docx xls xlsx ppt pptx`.
+
+### Dates
+
+Photos and videos use the capture date from their metadata. Documents use the creation date. If a file has no usable date, its modified time is used instead and the file is listed in `sorted.csv` with `file-modified` as the date source, and in `fallback_used.log` in the app data folder. Files that went through a chat app or an editor often lose their metadata, so expect some of these.
+
+### Duplicates
+
+Files are compared by content (SHA-256; for files over 100 MB, size plus the first and last megabyte). If the same content was already copied during the run, or a file with the same name and content is already in the target folder, the file is skipped and listed in `duplicates-*.csv` with the copy that was kept. A different file with the same name gets `_1`, `_2` and so on.
+
+Re-running the same command is safe. A file already in place with the same name, size and modified time is skipped without being read again, so you can stop with Ctrl+C and run it again later.
+
+The 100 MB shortcut can in theory treat two different large videos as identical if they have the same size and the same first and last megabyte. That is unlikely, but it is a trade-off made for speed.
+
+## Categories
+
+In "Category, then date" mode a photo or video goes into the first folder whose rule matches, checked in this order:
+
+| Folder | Rule |
 |---|---|
-| **Media** | `jpg jpeg png gif bmp tif tiff webp heic heif avif raw cr2 nef arw dng insv insp` · `mp4 mov avi mkv wmv flv m4v 3gp webm mts m2ts` |
-| **Documents** | `pdf doc docx xls xlsx ppt pptx` (category layout groups them into PDF / Word / Excel / PowerPoint folders) |
+| WhatsApp | File name like `IMG-20261114-WA0031.jpg` or `VID-...-WA0001.mp4` |
+| Screen Recordings | Video named `Screenrecord...` or `Screen Recording...` |
+| Videos | Any other video |
+| Screenshots | Name starts with `Screenshot`, or the `UserComment` tag says screenshot |
+| Panoramas | Name contains `pano` or `panorama`, or width divided by height is 3 or more |
+| Selfies | The lens tag mentions the front camera |
+| Edited | The `Software` tag names an editor such as Photoshop, Lightroom, Snapseed, GIMP or Canva |
+| RAW | `.raw .cr2 .nef .arw .dng` |
+| Camera | The file has a camera make or model |
+| Saved and Downloaded | None of the above |
 
-## 🎞️ The loading animation
+These are rules, not image recognition, so they are only as good as the metadata:
 
-The PicSort mark is a **Year → Month → Day** tree inside a camera viewfinder. The same mark animates in your terminal whenever PicSort is busy: checking for updates, setting up ExifTool, or scanning large folders.
+- Selfies only works if the phone writes the front lens into the photo. iPhones do, many Android phones do not, and those photos end up in Camera.
+- Screenshots, WhatsApp and Screen Recordings depend on the file name, so a renamed file falls through to a later rule.
+- Edited only matches editors that write their name into the `Software` tag.
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/loader-demo.gif" alt="PicSort's animated logo loader in a terminal" width="560">
-</div>
+In Documents mode the category is just the type: PDF, Word, Excel or PowerPoint.
 
-It stays out of your way:
+![How a category is picked](assets/how-categories-work.png)
 
-- Quick steps never flash it, because it only appears if the work takes more than about a third of a second.
-- Nothing is animated when output is piped or redirected, or when you set `PICSORT_NO_ANIM=1`.
-- Terminals that can't draw box characters (legacy `cp1252` consoles) get a plain-ASCII version instead.
+### Your own rules
 
-## ⌨️ Command-line options
-
-Everything the guided flow asks can be given up front. Anything you leave out is asked for, unless you pass `--yes`.
-
-```powershell
-picsort --mode media --layout category -s "D:\Phone" -s "E:\SD Card" -d "E:\Photos" --dry-run
-picsort --mode media --layout category -s "D:\Phone, E:\SD Card" -d "E:\Photos" --yes
-picsort --undo "E:\Photos\_PicSort\sorted-20261222-181504.csv"
-```
-
-| Option | What it does |
-|---|---|
-| `--mode media\|documents` | What to sort. |
-| `--layout date\|category` | `Year/Month/Day`, or `Category/Year/Month/Day`. |
-| `-s, --source PATH` | Source folder. Repeat it, or separate with commas. |
-| `-d, --dest PATH` | Destination folder. |
-| `-n, --dry-run` | Preview only: shows where everything would go and saves the report, but copies nothing and creates no folders. Dry-run reports are saved in `%LOCALAPPDATA%\picsort\dry-runs`. |
-| `-y, --yes` | Never ask questions (for scripts and Task Scheduler). Defaults to `media` and `date`. Exits with code 2 if a source or destination is missing. |
-| `--undo SORTED_CSV` | Delete exactly the files that run copied, then any folders it left empty. Files you changed since (different size) are left alone, and your originals are never touched. |
-| `--no-update` | Skip the automatic update check. |
-| `-V, --version` | Print the version. |
-
-`python -m picsort` works too, which helps on PCs that block `picsort.exe`.
-
-**Re-runs and interrupted runs are fast.** A file already in its folder with the same name, size and modified time is skipped without being read again, so pressing Ctrl+C and running the same command later simply continues.
-
-**Sidecar files** (`IMG_1234.xmp`, `IMG_1234.aae`) are copied next to their photo, so edits stay paired with it.
-
-**ExifTool is launched once per batch of files**, not once per file, which makes big libraries much faster.
-
-**Small windows are supported.** Below roughly 100 columns or 30 rows the live dashboard switches to a compact single panel.
-
-## 🏷️ Categories (no AI)
-
-Choose **Category, then date** and each photo or video is filed by the **first rule that matches**, checked top to bottom:
-
-<div align="center">
-  <img src="https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/how-categories-work.png" alt="How PicSort picks a category from metadata, filename and extension" width="860">
-</div>
-
-| Folder | Decided by |
-|---|---|
-| **WhatsApp** | File name like `IMG-20261114-WA0031.jpg` or `VID-…-WA0001.mp4` |
-| **Screen Recordings** | A video named `Screenrecord…` / `Screen Recording…` |
-| **Videos** | Any other video file |
-| **Screenshots** | File name starts with `Screenshot`, or the `UserComment` tag says screenshot |
-| **Panoramas** | File name contains `pano` / `panorama`, or width ÷ height is 3 or more |
-| **Selfies** | The lens tag (`LensModel` / `Lens`) mentions the **front** camera |
-| **Edited** | The `Software` tag names an editor (Photoshop, Lightroom, Snapseed, GIMP, Canva, …) |
-| **RAW** | `.raw .cr2 .nef .arw .dng` |
-| **Camera** | The file has a camera `Make` or `Model` |
-| **Saved and Downloaded** | None of the above, typically images saved from the web or chat apps |
-
-**Be aware of the limits.** These are rules, not understanding, so they are only as good as the metadata:
-
-- **Selfies** only works when your phone records the front lens in the photo (iPhone does; many Android phones do not). Photos without that tag land in **Camera**.
-- **Screenshots, WhatsApp and Screen Recordings** rely on the file name, so renamed files fall through to a later rule.
-- A photo that was exported by an editor but kept its original name still shows up in **Edited** only if the editor wrote its name into `Software`.
-
-In **Documents** mode the category layout simply groups by type (PDF, Word, Excel, PowerPoint).
-
-### Add your own rules
-
-Create `%LOCALAPPDATA%\picsort\categories.json`. Your rules run **before** the built-in ones, top to bottom, and every condition in a rule must match:
+Create `%LOCALAPPDATA%\picsort\categories.json`. Your rules run before the built-in ones, in order, and every condition in a rule has to match.
 
 ```json
 {
@@ -209,127 +114,95 @@ Create `%LOCALAPPDATA%\picsort\categories.json`. Your rules run **before** the b
 }
 ```
 
-Conditions: `name_regex`, `software_regex`, `make_regex`, `model_regex`, `ext`. Invalid rules are skipped with a warning at startup. The built-in rules live in [`src/picsort/categories.py`](src/picsort/categories.py).
+Conditions are `name_regex`, `software_regex`, `make_regex`, `model_regex` and `ext`. A rule that is invalid is skipped and a warning is printed at startup. The built-in rules are in [`src/picsort/categories.py`](src/picsort/categories.py).
 
-## 🧾 Reports
+## Options
 
-Each run writes two CSV files into `<destination>/_PicSort/` (they open cleanly in Excel):
-
-| File | Contents |
-|---|---|
-| `sorted-<timestamp>.csv` | One row per file: `source, destination, date, date_source, category, status, note`. `date_source` is `metadata` or `file-modified` (the fallback). |
-| `duplicates-<timestamp>.csv` | One row per skipped duplicate: `duplicate_source, kept_copy`, so you can see which copy was kept. Only created when duplicates were found. |
-
-Duplicates are **not copied** anywhere; the CSV is the record, and your originals are untouched.
-
-## 🧭 How it works
-
-1. **Scan** every source folder recursively for the file types of your chosen mode.
-2. **Read metadata** with one ExifTool call per file: the date, plus the camera, lens, software and size tags needed for categories.
-3. **Pick the folder**: `Year/MonthName/DD`, or `Category/Year/MonthName/DD`. The same tree is used no matter which source a file came from.
-4. **Dedupe**: if identical content was already copied in this run, or an identical file with the same name is already in that folder, skip it and record it in `duplicates.csv`. A *different* file with the same name gets a `_1`, `_2`, … suffix before the extension.
-5. **Copy** with `copy2` so timestamps are preserved.
-6. **Report**: a summary panel, plus `sorted.csv` and `duplicates.csv`.
-
-### Merge & dedupe behaviour
-
-- Existing `Year/Month/Day` folders are **merged into**, never deleted or recreated.
-- Run the same sources against the same destination a hundred times: nothing is duplicated.
-- Files that had to fall back to the modified date are listed in `fallback_used.log` in PicSort's per-user data folder (`%LOCALAPPDATA%\picsort`).
-
-## 🗺️ Roadmap
-
-PicSort is Windows-only for now. Done recently: batch ExifTool reading, `--dry-run`, command-line options, `--undo`, resumable runs, custom category rules, sidecar files and a compact layout. Next:
-
-- [ ] **Trips & places**: group photos by GPS location or bursts from the same trip. Needs an offline place-name database, so it is not built yet.
-- [ ] **Near-duplicate detection** (same shot, different size) without AI, plus an optional `_Review` folder.
-- [ ] **Live Photo pairing**: keep the `.mov` with its `.heic` (today the video is sorted on its own).
-- [ ] **More layouts**: `Year/Month`, or custom patterns such as `{year}-{month}`.
-- [ ] **Both modes in one run**, color-coded by type.
-- [ ] **A standalone `picsort.exe`** for people without Python.
-
-Ideas and PRs are welcome. Open an issue to discuss.
-
-## 🛠 Troubleshooting
-
-<details>
-<summary><b><code>picsort: command not found</code> after installing</b></summary>
-
-Close and reopen your terminal, or run `python -m pipx ensurepath` and restart the terminal.
-
-</details>
-
-<details>
-<summary><b>"An Application Control policy has blocked this file" (Windows)</b></summary>
-
-Some locked-down machines block unsigned launcher `.exe` files such as `picsort.exe` or `pipx.exe`. Run PicSort through the Python inside its pipx environment instead, which the policy usually allows:
+Anything not given on the command line is asked for, unless you pass `--yes`.
 
 ```powershell
-& "$env:USERPROFILE\AppData\Local\pipx\pipx\venvs\picsort-cli\Scripts\python.exe" -c "from picsort.cli import main; main()"
+picsort --mode media --layout category -s "D:\Phone" -s "E:\SD Card" -d "E:\Photos" --dry-run
+picsort --mode media --layout category -s "D:\Phone, E:\SD Card" -d "E:\Photos" --yes
+picsort --undo "E:\Photos\_PicSort\sorted-20261222-181504.csv"
 ```
 
-If that is blocked too, the policy is managed by your administrator and needs an allow-list entry.
+| Option | Meaning |
+|---|---|
+| `--mode media\|documents` | What to sort |
+| `--layout date\|category` | Folder layout |
+| `-s, --source PATH` | Source folder. Repeat the option or use commas. |
+| `-d, --dest PATH` | Destination folder |
+| `-n, --dry-run` | Show the plan and write the report without copying anything. The report goes to `%LOCALAPPDATA%\picsort\dry-runs`. |
+| `-y, --yes` | Do not ask questions. Defaults to media and date layout. Exits with code 2 if a source or destination is missing. |
+| `--undo SORTED_CSV` | Delete the files that run copied, then any folders left empty. |
+| `--no-update` | Do not check for a new version |
+| `-V, --version` | Print the version |
 
-</details>
+`python -m picsort` also works, which helps on PCs that block `picsort.exe`.
 
-<details>
-<summary><b>The first run says ExifTool can't be downloaded</b></summary>
+`--undo` only deletes files listed in that report, only inside the destination folder, and only if the file still has the size recorded at the time. It never touches the source files.
 
-PicSort scrapes exiftool.org for the current Windows 64-bit download (versions rotate, so nothing is hardcoded). If you're offline or the site is unreachable, PicSort prints manual steps:
+`.xmp` and `.aae` files with the same name as a photo are copied next to it. The `.mov` half of an iPhone Live Photo is not paired with its image; it is sorted as an ordinary video.
 
-1. Download the **Windows Executable** zip (64-bit) from https://exiftool.org
-2. Extract the whole zip and **keep the `exiftool_files` folder** next to the exe
-3. Copy both into `%LOCALAPPDATA%\picsort\tools\`, renaming `exiftool(-k).exe` to `exiftool.exe`
-4. Run `picsort` again
+When the window is narrower than about 100 columns or shorter than 30 rows, the live view switches to a single compact panel.
 
-</details>
+## Reports
 
-<details>
-<summary><b>Some files were sorted by the wrong date</b></summary>
+Each run writes two CSV files to `<destination>\_PicSort\`.
 
-Edited exports and files stripped of metadata (many chat-app downloads) have no readable capture date, so PicSort uses the file's modified date and records it in `fallback_used.log` (and as `file-modified` in `sorted.csv`). To re-sort, fix the timestamps and run again into a **fresh destination** (already-copied files are skipped).
+- `sorted-<time>.csv` has one row per file with `source`, `destination`, `date`, `date_source`, `category`, `status`, `size` and `note`.
+- `duplicates-<time>.csv` lists each skipped file and the copy that was kept. It is only created if there were duplicates.
 
-</details>
+Cells that would start with `=`, `+`, `-` or `@` get a leading apostrophe so a file named like a formula is not executed when you open the report in Excel.
 
-<details>
-<summary><b>The loading animation looks garbled or I don't want it</b></summary>
+## How it works
 
-Set `PICSORT_NO_ANIM=1` to turn it off. For the best look, use a modern terminal such as Windows Terminal.
+1. Scan the source folders for the file types of the chosen mode.
+2. Read the metadata with ExifTool, in batches of up to 100 files per launch.
+3. Work out the folder: `Year\MonthName\DD`, or `Category\Year\MonthName\DD`.
+4. Skip duplicates, copy with `shutil.copy2` (keeps timestamps), copy any sidecar files.
+5. Write the CSV reports and print a summary.
 
-</details>
+## Limitations
 
-## 🎨 Look & feel
+- Windows only for now. The ExifTool download and the app data location assume Windows.
+- One ExifTool call reads up to 100 files, but the copy itself is a single thread. A slow external drive is the bottleneck.
+- ExifTool is downloaded once and not updated automatically. Delete `%LOCALAPPDATA%\picsort\tools` to fetch the latest version.
+- No GPS or location grouping, and no detection of near-identical photos (same shot, different size).
 
-Screenshot of a run:
+## Troubleshooting
 
-![PicSort sorting a photo library by date](https://raw.githubusercontent.com/barigalasunil/pic-sort/master/assets/demo-image.png)
+**`picsort` is not recognised after installing.** Close and reopen the terminal, or run `python -m pipx ensurepath` and reopen it.
 
-![PicSort startup banner](https://raw.githubusercontent.com/barigalasunil/pic-sort/master/docs/banner.png)
+**"An Application Control policy has blocked this file".** Some locked-down PCs block launcher executables like `picsort.exe` or `pipx.exe`. Run it with the Python inside the pipx environment instead:
 
-> **About fonts:** the terminal font is chosen by your terminal emulator, not by PicSort. For the full look, set a monospace font such as **JetBrains Mono** or **Fira Code** (SF Mono / Menlo on macOS).
+```powershell
+& "$env:USERPROFILE\AppData\Local\pipx\pipx\venvs\picsort-cli\Scripts\python.exe" -m picsort
+```
 
-## 🚢 Releasing a new version (maintainers)
+If that is blocked as well, the policy is set by an administrator.
 
-1. Bump `__version__` in `src/picsort/__init__.py`.
-2. Commit, then tag and push:
+**`pipx upgrade` says "Unable to parse package spec".** The package was once installed from a local folder. Run `pipx install --force picsort-cli`.
 
-   ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
-   ```
+**ExifTool cannot be downloaded.** PicSort reads exiftool.org to find the current Windows 64-bit zip, and only accepts an https link on exiftool.org or SourceForge. If that fails:
 
-GitHub Actions builds the package and publishes it to PyPI via Trusted Publishing (OIDC), so no tokens are stored. The PyPI package is `picsort-cli`; the installed command is `picsort`.
+1. Download the Windows 64-bit zip from https://exiftool.org
+2. Extract all of it and keep the `exiftool_files` folder next to the exe
+3. Copy both into `%LOCALAPPDATA%\picsort\tools\` and rename `exiftool(-k).exe` to `exiftool.exe`
 
-### Link preview & social card
+**The loading animation looks wrong.** Set `PICSORT_NO_ANIM=1`. Windows Terminal renders it best.
 
-- `assets/social-preview.png` (1280 × 640) is the card shown when the repo link is shared. Upload it once under **Settings → General → Social preview**. GitHub has no API for this.
-- `site/index.html` is a landing page with Open Graph and Twitter tags. Enable it under **Settings → Pages → Source: GitHub Actions**, and it's published at `https://barigalasunil.github.io/pic-sort/` by `.github/workflows/pages.yml`.
-- Assets live in `assets/`: `logo.svg`, `logo-animated.svg`, `logo.png`, `hero.svg`, `loader-demo.gif`, `social-preview.png`, `flow-*.png` (terminal screens) and `how-categories-work.png`.
+## Development
 
-## 📄 License
+```powershell
+git clone https://github.com/barigalasunil/pic-sort
+cd pic-sort
+python -m pip install -e . pytest
+python -m pytest
+```
 
-Released under the **MIT License**. See [LICENSE](https://github.com/barigalasunil/pic-sort/blob/master/LICENSE).
+Releases are built by GitHub Actions when a tag like `v0.2.0` is pushed. Publishing to PyPI uses Trusted Publishing, so no token is stored. The version number lives in `src/picsort/__init__.py`. The project page in `site/` is deployed to GitHub Pages by `.github/workflows/pages.yml`, and `assets/social-preview.png` is the image to upload under Settings, General, Social preview.
 
-<div align="center">
-<sub>Made for people with ten thousand photos and no idea which year they're from.</sub>
-</div>
+## License
+
+MIT. See [LICENSE](LICENSE).

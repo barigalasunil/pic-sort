@@ -242,7 +242,22 @@ def _discover_exiftool_url() -> str:
     match = re.search(r'href="([^"]*exiftool-\d+(?:\.\d+)+_64\.zip[^"]*)"', html, re.IGNORECASE)
     if not match:
         raise ValueError("could not find the Windows 64-bit ExifTool download link on the page")
-    return match.group(1)
+    return _checked_download_url(match.group(1))
+
+
+_ALLOWED_DOWNLOAD_HOSTS = ("exiftool.org", "sourceforge.net")
+
+
+def _checked_download_url(href: str) -> str:
+    """Accept only https links on the ExifTool site (or its SourceForge mirror)."""
+    from urllib.parse import urljoin, urlparse
+    url = urljoin(EXIFTOOL_PAGE_URL, href)
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower()
+    ok_host = any(host == h or host.endswith("." + h) for h in _ALLOWED_DOWNLOAD_HOSTS)
+    if parts.scheme != "https" or not ok_host:
+        raise ValueError(f"refusing to download from unexpected address: {url}")
+    return url
 
 
 def _manual_fallback(reason: str) -> None:
@@ -543,6 +558,13 @@ class RunReport:
             self._writers[path] = w
         return self._writers[path]
 
+    @staticmethod
+    def _safe(value):
+        """Stop spreadsheet apps from running a file name like =HYPERLINK(...) as a formula."""
+        if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + value
+        return value
+
     def _rel(self, p) -> str:
         try:
             return str(Path(p).relative_to(self.dest_root))
@@ -552,13 +574,14 @@ class RunReport:
     def add(self, source, destination, dt, date_source, category, status,
             kept=None, note="", size=""):
         try:
-            self._writer(self.sorted_path, self.SORTED_COLS).writerow([
+            self._writer(self.sorted_path, self.SORTED_COLS).writerow([self._safe(v) for v in [
                 str(source), self._rel(destination) if destination else "",
                 dt.strftime("%Y-%m-%d %H:%M:%S") if dt else "",
                 date_source, category or "", status, size, note,
-            ])
+            ]])
             if status == "duplicate" and kept is not None:
-                self._writer(self.dup_path, self.DUP_COLS).writerow([str(source), self._rel(kept)])
+                self._writer(self.dup_path, self.DUP_COLS).writerow(
+                    [self._safe(str(source)), self._safe(self._rel(kept))])
         except OSError:
             pass
 
@@ -587,12 +610,22 @@ def undo_plan(report_csv: Path):
     """
     report_csv = Path(report_csv)
     dest_root = report_csv.parent.parent
+    root_resolved = dest_root.resolve()
     items = []
     with open(report_csv, "r", newline="", encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
             if row.get("status") in ("copied", "sidecar") and row.get("destination"):
+                rel = row["destination"].lstrip("'")  # undo the formula guard
+                target = (dest_root / rel)
+                try:   # a hand-edited report must not be able to point outside the destination
+                    inside = (not Path(rel).is_absolute()
+                              and root_resolved in target.resolve().parents)
+                except OSError:
+                    inside = False
+                if not inside:
+                    continue
                 size = row.get("size") or ""
-                items.append((dest_root / row["destination"], int(size) if size.isdigit() else None))
+                items.append((target, int(size) if size.isdigit() else None))
     return dest_root, items
 
 

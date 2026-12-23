@@ -117,6 +117,9 @@ def apply_update(latest: str) -> bool:
     Uses this interpreter's own pip, so it works for pipx installs (pipx venvs
     ship pip) without depending on pipx's metadata. Returns True on success.
     """
+    import re
+    if not re.fullmatch(r"\d+(\.\d+){1,3}", str(latest)):   # only a plain version number reaches pip
+        return False
     try:
         proc = subprocess.run(
             [sys.executable, "-m", "pip", "install", "--disable-pip-version-check",

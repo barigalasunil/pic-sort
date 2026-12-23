@@ -209,3 +209,47 @@ def test_custom_rules_apply_first(tmp_path):
 def test_python_dash_m_entrypoint():
     import importlib
     assert hasattr(importlib.import_module("picsort.__main__"), "main")
+
+
+# ---------------------------------------------------------------------------
+# security
+# ---------------------------------------------------------------------------
+
+def test_undo_refuses_paths_outside_destination(tmp_path):
+    dest = tmp_path / "dest"
+    (dest / "_PicSort").mkdir(parents=True)
+    victim = tmp_path / "precious.txt"
+    victim.write_text("do not delete")
+    report = dest / "_PicSort" / "sorted-x.csv"
+    report.write_text(
+        "source,destination,date,date_source,category,status,size,note\n"
+        f"a,..\\..\\precious.txt,,,,copied,{victim.stat().st_size},\n"
+        f"a,../precious.txt,,,,copied,{victim.stat().st_size},\n"
+        f"a,{victim},,,,copied,{victim.stat().st_size},\n", encoding="utf-8")
+    result = core.undo_run(report)
+    assert victim.exists() and result["removed"] == 0
+
+
+def test_report_neutralises_spreadsheet_formulas(tmp_path):
+    r = core.RunReport(tmp_path)
+    r.add("=HYPERLINK(\"http://x\")", tmp_path / "a.jpg", None, "metadata", "", "copied")
+    r.close()
+    text = r.sorted_path.read_text(encoding="utf-8-sig")
+    assert "'=HYPERLINK" in text and "\n=HYPERLINK" not in text
+
+
+def test_exiftool_download_url_must_be_https_on_known_host():
+    assert core._checked_download_url("https://exiftool.org/exiftool-13.0_64.zip").startswith("https://exiftool.org/")
+    assert core._checked_download_url("exiftool-13.0_64.zip") == "https://exiftool.org/exiftool-13.0_64.zip"
+    for bad in ("http://exiftool.org/x.zip", "https://evil.example/x.zip", "https://exiftool.org.evil.example/x.zip"):
+        with pytest.raises(ValueError):
+            core._checked_download_url(bad)
+
+
+def test_apply_update_rejects_odd_version_strings(monkeypatch):
+    import subprocess
+    called = []
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: called.append(a) or subprocess.CompletedProcess(a, 0, "", ""))
+    for bad in ("1.2.3; calc", "--index-url=http://x", "1.2.3 --pre", ""):
+        assert update_check.apply_update(bad) is False
+    assert called == []

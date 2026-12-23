@@ -57,12 +57,10 @@ def test_render_text_returns_string():
     assert "hello world" in result
 
 
-def test_title_bar_has_traffic_light_dots_and_title():
-    p = ui._title_bar()
-    assert isinstance(p, Panel)
-    text = p.renderable
-    assert isinstance(text, Text)
-    assert "picsort" in text.plain
-    styles = [str(span.style) for span in text._spans]
-    for dot in ("FF5F56", "FFBD2E", "27C93F"):
-        assert any(dot in s for s in styles), f"{dot} not found in styles"
+def test_title_bar_is_one_plain_line():
+    t = ui._title_bar({"label": "Documents"})
+    assert isinstance(t, Text)
+    assert "picsort" in t.plain and "Documents" in t.plain
+    assert "\n" not in t.plain
+    styles = " ".join(str(span.style) for span in t._spans)
+    assert not any(c in styles for c in ("FF5F56", "FFBD2E", "27C93F"))   # no fake window buttons

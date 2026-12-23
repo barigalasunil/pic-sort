@@ -223,20 +223,16 @@ def _left_panel(cfg, body: Text) -> Panel:
     )
 
 
-def _title_bar() -> Panel:
-    """macOS-style window title bar: traffic-light dots + centered app name."""
-    t = Text()
-    _dot = "●"
-    try:
-        _dot.encode(sys.stdout.encoding or "utf-8")
-    except (UnicodeEncodeError, LookupError):
-        _dot = "o"
-    for dot in ("#FF5F56", "#FFBD2E", "#27C93F"):
-        t.append(f" {_dot}", style=dot)
-    t.append("   ")
-    t.append("picsort", style=core.THEME["header"])
-    return Panel(t, box=box.ROUNDED, padding=(0, 1), expand=True,
-                 border_style=core.THEME["header"])
+def _title_bar(cfg=None) -> Text:
+    """One plain header line: name, version, and what is being sorted."""
+    from picsort import __version__
+    t = Text(no_wrap=True, overflow="ellipsis")
+    t.append("picsort", style=f"bold {core.THEME['header']}")
+    t.append(f" {__version__}", style=DIM)
+    label = (cfg or {}).get("label")
+    if label:
+        t.append(f"   {label}", style=DIM)
+    return t
 
 
 def _build_layout(cfg, left: Panel, right: Panel) -> Layout:
@@ -247,7 +243,7 @@ def _build_layout(cfg, left: Panel, right: Panel) -> Layout:
     )
     layout = Layout(name="root")
     layout.split_column(
-        Layout(_title_bar(), name="title", size=3),
+        Layout(_title_bar(cfg), name="title", size=1),
         body,
     )
     return layout
